@@ -54,7 +54,8 @@ library(dplyr)
 
 # Prepare data
 dfSubjects <- clindata::rawplus_dm
-dfNumerator <- clindata::rawplus_ae
+dfNumerator <- clindata::rawplus_ae %>%
+  dplyr::mutate(aest_dt = as.Date(aest_dt, "%Y-%m-%d"))
 dfDenominator <- clindata::rawplus_visdt %>%
   dplyr::mutate(visit_dt = as.Date(visit_dt, "%Y-%m-%d"))
 
@@ -74,6 +75,37 @@ gsm.timez::Timeline(
 ```
 
 <img src="man/figures/README-quick-start-plot-1.png" alt="" width="100%" />
+
+### Patients denominator
+
+The denominator frame carries the meaning: many rows per subject
+represent a visits denominator, while one row per subject represents a
+patients denominator. The visits frame can still supply the exposure
+clock independently:
+
+``` r
+visits <- clindata::rawplus_visdt %>%
+  dplyr::mutate(visit_dt = as.Date(visit_dt, "%Y-%m-%d"))
+ae <- clindata::rawplus_ae %>%
+  dplyr::mutate(aest_dt = as.Date(aest_dt, "%Y-%m-%d"))
+dm <- clindata::rawplus_dm %>%
+  dplyr::mutate(
+    firstparticipantdate = as.Date(firstparticipantdate, "%Y-%m-%d")
+  )
+
+gsm.timez::Timeline(
+  dfSubjects            = dm,
+  dfNumerator           = ae,
+  dfDenominator         = dm,
+  strGroupCol           = "invid",
+  strSubjectCol         = "subjid",
+  strNumeratorDateCol   = "aest_dt",
+  strDenominatorDateCol = "firstparticipantdate",
+  strDenominatorMethod  = "Count",
+  dfVisits              = visits,
+  strVisitDateCol       = "visit_dt"
+)
+```
 
 ## Quality Control
 

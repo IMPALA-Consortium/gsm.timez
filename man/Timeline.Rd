@@ -91,3 +91,45 @@ numerator events (e.g., adverse events, required reports) to exposure visits
 and reducing denominator records independently. It calculates cumulative
 metrics aggregated at the site/group level by month.
 }
+\examples{
+\dontshow{if (requireNamespace("clindata", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+visits <- dplyr::mutate(
+  clindata::rawplus_visdt,
+  visit_dt = as.Date(visit_dt, "\%Y-\%m-\%d")
+)
+ae <- dplyr::mutate(
+  clindata::rawplus_ae,
+  aest_dt = as.Date(aest_dt, "\%Y-\%m-\%d")
+)
+
+# Visits denominator: methods default to Count, and visits are the exposure clock.
+Timeline(
+  dfSubjects = clindata::rawplus_dm,
+  dfNumerator = ae,
+  dfDenominator = visits,
+  strGroupCol = "invid",
+  strSubjectCol = "subjid",
+  strNumeratorDateCol = "aest_dt",
+  strDenominatorDateCol = "visit_dt"
+)
+
+dm <- dplyr::mutate(
+  clindata::rawplus_dm,
+  firstparticipantdate = as.Date(firstparticipantdate, "\%Y-\%m-\%d")
+)
+
+# Patients denominator: one row per subject; visits remain the exposure clock.
+Timeline(
+  dfSubjects = dm,
+  dfNumerator = ae,
+  dfDenominator = dm,
+  strGroupCol = "invid",
+  strSubjectCol = "subjid",
+  strNumeratorDateCol = "aest_dt",
+  strDenominatorDateCol = "firstparticipantdate",
+  strDenominatorMethod = "Count",
+  dfVisits = visits,
+  strVisitDateCol = "visit_dt"
+)
+\dontshow{\}) # examplesIf}
+}
