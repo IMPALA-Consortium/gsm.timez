@@ -17,29 +17,38 @@
 #' @param strGroupLevel Optional character string used as a label for the
 #'   grouping level, stored in the \code{GroupLevel} output column. If
 #'   \code{NULL}, defaults to the value of \code{strGroupCol}.
-#' @param strSubjectCol The name of the unique subject ID column in
-#'   \code{dfSubjects}.
-#' @param strNumeratorCol The name of the subject ID column in
-#'   \code{dfNumerator}. Defaults to the value of \code{strSubjectCol}.
-#' @param strDenominatorCol The name of the subject ID column in
-#'   \code{dfDenominator}. Defaults to the value of \code{strSubjectCol}.
+#' @param strSubjectCol The name of the unique subject ID column shared by
+#'   \code{dfSubjects}, \code{dfNumerator}, and \code{dfDenominator}.
+#' @param strNumeratorCol The name of the numeric value column in
+#'   \code{dfNumerator}. Required when \code{strNumeratorMethod = "Sum"} and
+#'   ignored when \code{strNumeratorMethod = "Count"}.
+#' @param strDenominatorCol The name of the numeric value column in
+#'   \code{dfDenominator}. Required when \code{strDenominatorMethod = "Sum"}
+#'   and ignored when \code{strDenominatorMethod = "Count"}.
 #' @param strNumeratorDateCol The name of the date column in \code{dfNumerator}
 #'   (must be of class "Date", "POSIXct", or "POSIXlt").
 #' @param strDenominatorDateCol The name of the date column in
 #'   \code{dfDenominator} (must be of class "Date", "POSIXct", or "POSIXlt").
+#' @param strNumeratorMethod How numerator rows contribute: \code{"Count"}
+#'   contributes 1 per row and \code{"Sum"} contributes values from
+#'   \code{strNumeratorCol}. Defaults to \code{"Count"}.
+#' @param strDenominatorMethod How denominator rows contribute: \code{"Count"}
+#'   contributes 1 per row and \code{"Sum"} contributes values from
+#'   \code{strDenominatorCol}. Defaults to \code{"Count"}.
 #'
 #' @return A tibble with site-level monthly aggregations containing:
 #'   \describe{
 #'     \item{GroupID}{The site/group identifier from \code{strGroupCol}.}
 #'     \item{GroupLevel}{The grouping level name.}
-#'     \item{Numerator}{Total cumulative numerator events (e.g., AEs) across
-#'       all subjects at the site up to that month.}
-#'     \item{Denominator}{Total cumulative visits across all subjects at the
-#'       site up to that month.}
+#'     \item{Numerator}{Total cumulative numerator contributions across all
+#'       subjects at the site up to that month.}
+#'     \item{Denominator}{Total cumulative denominator contributions across all
+#'       subjects at the site up to that month.}
 #'     \item{DenominatorMonth}{The month (Date, truncated to first of month).}
 #'     \item{NMonth}{Sequential month number for the group (1, 2, 3, ...).}
 #'   }
 #'
+#' @importFrom gsm.core stop_if
 #' @export
 Timeline <- function(
   dfSubjects,
@@ -51,8 +60,35 @@ Timeline <- function(
   strNumeratorCol = NULL,
   strDenominatorCol = NULL,
   strNumeratorDateCol,
-  strDenominatorDateCol
+  strDenominatorDateCol,
+  strNumeratorMethod = c("Count", "Sum"),
+  strDenominatorMethod = c("Count", "Sum")
 ) {
+  strNumeratorMethod <- match.arg(strNumeratorMethod)
+  strDenominatorMethod <- match.arg(strDenominatorMethod)
+
+  if (strNumeratorMethod == "Sum") {
+    stop_if(
+      cnd = is.null(strNumeratorCol),
+      message = "strNumeratorCol must be provided when strNumeratorMethod is 'Sum'"
+    )
+    stop_if(
+      cnd = !is.numeric(dfNumerator[[strNumeratorCol]]),
+      message = "strNumeratorCol must be numeric when strNumeratorMethod is `Sum`"
+    )
+  }
+
+  if (strDenominatorMethod == "Sum") {
+    stop_if(
+      cnd = is.null(strDenominatorCol),
+      message = "strDenominatorCol must be provided when strDenominatorMethod is 'Sum'"
+    )
+    stop_if(
+      cnd = !is.numeric(dfDenominator[[strDenominatorCol]]),
+      message = "strDenominatorCol must be numeric when strDenominatorMethod is `Sum`"
+    )
+  }
+
   strGroupLevel <- if (is.null(strGroupLevel)) strGroupCol else strGroupLevel
 
   # dfSubjects
@@ -76,13 +112,15 @@ Timeline <- function(
 
 
   # dfDenominator
+  #  - strSubjectCol
   #  - strDenominatorCol = NULL
   #  - strDenominatorDateCol
 
-  strDenominatorCol <- if (is.null(strDenominatorCol)) strSubjectCol else strDenominatorCol
-
-  dfDenominatorCols <- c(strDenominatorCol, strDenominatorDateCol)
-  # checkin all columns exist
+  dfDenominatorCols <- c(strSubjectCol, strDenominatorDateCol)
+  if (strDenominatorMethod == "Sum") {
+    dfDenominatorCols <- c(dfDenominatorCols, strDenominatorCol)
+  }
+  # checking all columns exist
   stopifnot(all(dfDenominatorCols %in% names(dfDenominator)))
   # checking date column is of type Date or similar (timestamp)
   stopifnot(inherits(
@@ -92,24 +130,43 @@ Timeline <- function(
 
   denominator <-
     dfDenominator %>%
-    select(all_of(dfDenominatorCols)) %>%
-    rename(
-      subject = {{ strDenominatorCol }},
-      date = {{ strDenominatorDateCol }}
+    transmute(
+      subject = .data[[strSubjectCol]],
+      date = .data[[strDenominatorDateCol]],
+      denominator_value = if (strDenominatorMethod == "Count") {
+        1L
+      } else {
+        .data[[strDenominatorCol]]
+      }
     ) %>%
     filter(.data$subject %in% subjects$subject &
       !is.na(.data$date)) %>% # keeping only subjects in dfSubjects and with non-NA dates
     inner_join(subjects, by = "subject") # adding group
 
+  denominator_by_subject <-
+    denominator %>%
+    group_by(.data$subject) %>%
+    summarise(
+      denominator_value = sum(.data$denominator_value, na.rm = TRUE),
+      .groups = "drop"
+    )
+
+  stop_if(
+    cnd = all(denominator_by_subject$denominator_value == 0),
+    message = "All denominator values are 0, please check `dfDenominator`"
+  )
+
 
   # dfNumerator
+  #  - strSubjectCol
   #  - strNumeratorCol = NULL
   #  - strNumeratorDateCol
 
-  strNumeratorCol <- if (is.null(strNumeratorCol)) strSubjectCol else strNumeratorCol
-
-  dfNumeratorCols <- c(strNumeratorCol, strNumeratorDateCol)
-  # checkin all columns exist
+  dfNumeratorCols <- c(strSubjectCol, strNumeratorDateCol)
+  if (strNumeratorMethod == "Sum") {
+    dfNumeratorCols <- c(dfNumeratorCols, strNumeratorCol)
+  }
+  # checking all columns exist
   stopifnot(all(dfNumeratorCols %in% names(dfNumerator)))
   # checking date column is of type Date or similar (timestamp)
   stopifnot(inherits(
@@ -119,10 +176,14 @@ Timeline <- function(
 
   numerator <-
     dfNumerator %>%
-    select(all_of(dfNumeratorCols)) %>%
-    rename(
-      subject = {{ strNumeratorCol }},
-      date = {{ strNumeratorDateCol }}
+    transmute(
+      subject = .data[[strSubjectCol]],
+      date = .data[[strNumeratorDateCol]],
+      numerator_value = if (strNumeratorMethod == "Count") {
+        1L
+      } else {
+        .data[[strNumeratorCol]]
+      }
     ) %>%
     filter(.data$subject %in% denominator$subject &
       !is.na(.data$date)) %>% # keeping only subjects in denominator and with non-NA dates
@@ -183,7 +244,9 @@ Timeline <- function(
     # index to match the
     # denominator group it
     # belongs to
-    select(-all_of(c(".id", "type", "previous_denominator_date"))) %>%
+    select(-all_of(c(
+      ".id", "type", "previous_denominator_date", "denominator_value"
+    ))) %>%
     rename(numerator_date = "date")
 
 
@@ -191,7 +254,7 @@ Timeline <- function(
   denominator_group <-
     assign_group_to_numerator_denominator %>%
     filter(.data$type == 1) %>%
-    select(-all_of(c(".id", "type"))) %>%
+    select(-all_of(c(".id", "type", "numerator_value"))) %>%
     rename(denominator_date = "date")
 
   # joining denominator_group with numerator_group
@@ -242,7 +305,8 @@ Timeline <- function(
       .data$denominator
     ) %>%
     summarise(
-      events = sum(!is.na(.data$numerator_date)),
+      events = sum(.data$numerator_value, na.rm = TRUE),
+      denominator_value = first(.data$denominator_value),
       .groups = "drop"
     ) %>%
     group_by(.data$subject, .data$group, .data$group_level) %>%
@@ -263,7 +327,7 @@ Timeline <- function(
     ) %>%
     summarise(
       denominator = max(.data$denominator),
-      visits = n(),
+      denominator_value = sum(.data$denominator_value, na.rm = TRUE),
       numerator = max(.data$numerator),
       events = sum(.data$events),
       .groups = "drop"
@@ -286,7 +350,7 @@ Timeline <- function(
     tidyr::fill(denominator, numerator, .direction = "down") %>%
     mutate(
       events = tidyr::replace_na(.data$events, 0),
-      visits = tidyr::replace_na(.data$visits, 0)
+      denominator_value = tidyr::replace_na(.data$denominator_value, 0)
     ) %>%
     ungroup()
 
@@ -308,7 +372,7 @@ Timeline <- function(
     timeline_month %>%
     group_by(.data$group, .data$group_level, .data$denominator_month) %>%
     summarise(
-      visits = sum(.data$visits),
+      denominator_value = sum(.data$denominator_value),
       events = sum(.data$events),
       num_patients = n_distinct(.data$subject),
       .groups = "drop"
@@ -317,8 +381,8 @@ Timeline <- function(
     arrange(.data$denominator_month) %>%
     mutate(
       n_month = row_number(),
-      denominator = cumsum(.data$visits), # cumulative visits
-      numerator = cumsum(.data$events) # cumulative AEs
+      denominator = cumsum(.data$denominator_value),
+      numerator = cumsum(.data$events)
     ) %>%
     ungroup()
 

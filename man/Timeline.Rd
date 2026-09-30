@@ -14,7 +14,9 @@ Timeline(
   strNumeratorCol = NULL,
   strDenominatorCol = NULL,
   strNumeratorDateCol,
-  strDenominatorDateCol
+  strDenominatorDateCol,
+  strNumeratorMethod = c("Count", "Sum"),
+  strDenominatorMethod = c("Count", "Sum")
 )
 }
 \arguments{
@@ -35,30 +37,40 @@ grouping subjects (e.g., "invid", "country").}
 grouping level, stored in the \code{GroupLevel} output column. If
 \code{NULL}, defaults to the value of \code{strGroupCol}.}
 
-\item{strSubjectCol}{The name of the unique subject ID column in
-\code{dfSubjects}.}
+\item{strSubjectCol}{The name of the unique subject ID column shared by
+\code{dfSubjects}, \code{dfNumerator}, and \code{dfDenominator}.}
 
-\item{strNumeratorCol}{The name of the subject ID column in
-\code{dfNumerator}. Defaults to the value of \code{strSubjectCol}.}
+\item{strNumeratorCol}{The name of the numeric value column in
+\code{dfNumerator}. Required when \code{strNumeratorMethod = "Sum"} and
+ignored when \code{strNumeratorMethod = "Count"}.}
 
-\item{strDenominatorCol}{The name of the subject ID column in
-\code{dfDenominator}. Defaults to the value of \code{strSubjectCol}.}
+\item{strDenominatorCol}{The name of the numeric value column in
+\code{dfDenominator}. Required when \code{strDenominatorMethod = "Sum"}
+and ignored when \code{strDenominatorMethod = "Count"}.}
 
 \item{strNumeratorDateCol}{The name of the date column in \code{dfNumerator}
 (must be of class "Date", "POSIXct", or "POSIXlt").}
 
 \item{strDenominatorDateCol}{The name of the date column in
 \code{dfDenominator} (must be of class "Date", "POSIXct", or "POSIXlt").}
+
+\item{strNumeratorMethod}{How numerator rows contribute: \code{"Count"}
+contributes 1 per row and \code{"Sum"} contributes values from
+\code{strNumeratorCol}. Defaults to \code{"Count"}.}
+
+\item{strDenominatorMethod}{How denominator rows contribute: \code{"Count"}
+contributes 1 per row and \code{"Sum"} contributes values from
+\code{strDenominatorCol}. Defaults to \code{"Count"}.}
 }
 \value{
 A tibble with site-level monthly aggregations containing:
 \describe{
 \item{GroupID}{The site/group identifier from \code{strGroupCol}.}
 \item{GroupLevel}{The grouping level name.}
-\item{Numerator}{Total cumulative numerator events (e.g., AEs) across
-all subjects at the site up to that month.}
-\item{Denominator}{Total cumulative visits across all subjects at the
-site up to that month.}
+\item{Numerator}{Total cumulative numerator contributions across all
+subjects at the site up to that month.}
+\item{Denominator}{Total cumulative denominator contributions across all
+subjects at the site up to that month.}
 \item{DenominatorMonth}{The month (Date, truncated to first of month).}
 \item{NMonth}{Sequential month number for the group (1, 2, 3, ...).}
 }
