@@ -16,7 +16,9 @@ Timeline(
   strNumeratorDateCol,
   strDenominatorDateCol,
   strNumeratorMethod = c("Count", "Sum"),
-  strDenominatorMethod = c("Count", "Sum")
+  strDenominatorMethod = c("Count", "Sum"),
+  dfVisits = NULL,
+  strVisitDateCol = NULL
 )
 }
 \arguments{
@@ -26,9 +28,9 @@ variables.}
 \item{dfNumerator}{A data frame containing event records (the numerator).
 This must contain a subject ID column and a date column.}
 
-\item{dfDenominator}{A data frame containing time point records (the
-denominator, e.g., visits). This must contain a subject ID column and a
-date column.}
+\item{dfDenominator}{A data frame containing the records reduced into the
+reported denominator. This must contain a subject ID column and a date
+column.}
 
 \item{strGroupCol}{The name of the column in \code{dfSubjects} used for
 grouping subjects (e.g., "invid", "country").}
@@ -38,7 +40,8 @@ grouping level, stored in the \code{GroupLevel} output column. If
 \code{NULL}, defaults to the value of \code{strGroupCol}.}
 
 \item{strSubjectCol}{The name of the unique subject ID column shared by
-\code{dfSubjects}, \code{dfNumerator}, and \code{dfDenominator}.}
+\code{dfSubjects}, \code{dfNumerator}, \code{dfDenominator}, and
+\code{dfVisits}.}
 
 \item{strNumeratorCol}{The name of the numeric value column in
 \code{dfNumerator}. Required when \code{strNumeratorMethod = "Sum"} and
@@ -61,6 +64,13 @@ contributes 1 per row and \code{"Sum"} contributes values from
 \item{strDenominatorMethod}{How denominator rows contribute: \code{"Count"}
 contributes 1 per row and \code{"Sum"} contributes values from
 \code{strDenominatorCol}. Defaults to \code{"Count"}.}
+
+\item{dfVisits}{A data frame containing exposure visit records used to build
+the monthly timeline and each subject's observation window. If \code{NULL},
+defaults to \code{dfDenominator}.}
+
+\item{strVisitDateCol}{The name of the date column in \code{dfVisits}. When
+\code{dfVisits} is \code{NULL}, defaults to \code{strDenominatorDateCol}.}
 }
 \value{
 A tibble with site-level monthly aggregations containing:
@@ -76,8 +86,8 @@ subjects at the site up to that month.}
 }
 }
 \description{
-This function generates a site-level (group-level) timeline by joining
-numerator events (e.g., adverse events, required reports) to the corresponding
-denominator periods (e.g., visits, time points). It calculates cumulative
+This function generates a site-level (group-level) timeline by attributing
+numerator events (e.g., adverse events, required reports) to exposure visits
+and reducing denominator records independently. It calculates cumulative
 metrics aggregated at the site/group level by month.
 }

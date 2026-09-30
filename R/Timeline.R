@@ -1,24 +1,25 @@
 #' Generate Site-Level Cumulative Event Timeline
 #'
-#' This function generates a site-level (group-level) timeline by joining
-#' numerator events (e.g., adverse events, required reports) to the corresponding
-#' denominator periods (e.g., visits, time points). It calculates cumulative
+#' This function generates a site-level (group-level) timeline by attributing
+#' numerator events (e.g., adverse events, required reports) to exposure visits
+#' and reducing denominator records independently. It calculates cumulative
 #' metrics aggregated at the site/group level by month.
 #'
 #' @param dfSubjects A data frame containing unique subject IDs and grouping
 #'   variables.
 #' @param dfNumerator A data frame containing event records (the numerator).
 #'   This must contain a subject ID column and a date column.
-#' @param dfDenominator A data frame containing time point records (the
-#'   denominator, e.g., visits). This must contain a subject ID column and a
-#'   date column.
+#' @param dfDenominator A data frame containing the records reduced into the
+#'   reported denominator. This must contain a subject ID column and a date
+#'   column.
 #' @param strGroupCol The name of the column in \code{dfSubjects} used for
 #'   grouping subjects (e.g., "invid", "country").
 #' @param strGroupLevel Optional character string used as a label for the
 #'   grouping level, stored in the \code{GroupLevel} output column. If
 #'   \code{NULL}, defaults to the value of \code{strGroupCol}.
 #' @param strSubjectCol The name of the unique subject ID column shared by
-#'   \code{dfSubjects}, \code{dfNumerator}, and \code{dfDenominator}.
+#'   \code{dfSubjects}, \code{dfNumerator}, \code{dfDenominator}, and
+#'   \code{dfVisits}.
 #' @param strNumeratorCol The name of the numeric value column in
 #'   \code{dfNumerator}. Required when \code{strNumeratorMethod = "Sum"} and
 #'   ignored when \code{strNumeratorMethod = "Count"}.
@@ -35,6 +36,11 @@
 #' @param strDenominatorMethod How denominator rows contribute: \code{"Count"}
 #'   contributes 1 per row and \code{"Sum"} contributes values from
 #'   \code{strDenominatorCol}. Defaults to \code{"Count"}.
+#' @param dfVisits A data frame containing exposure visit records used to build
+#'   the monthly timeline and each subject's observation window. If \code{NULL},
+#'   defaults to \code{dfDenominator}.
+#' @param strVisitDateCol The name of the date column in \code{dfVisits}. When
+#'   \code{dfVisits} is \code{NULL}, defaults to \code{strDenominatorDateCol}.
 #'
 #' @return A tibble with site-level monthly aggregations containing:
 #'   \describe{
@@ -62,10 +68,17 @@ Timeline <- function(
   strNumeratorDateCol,
   strDenominatorDateCol,
   strNumeratorMethod = c("Count", "Sum"),
-  strDenominatorMethod = c("Count", "Sum")
+  strDenominatorMethod = c("Count", "Sum"),
+  dfVisits = NULL,
+  strVisitDateCol = NULL
 ) {
   strNumeratorMethod <- match.arg(strNumeratorMethod)
   strDenominatorMethod <- match.arg(strDenominatorMethod)
+
+  if (is.null(dfVisits)) {
+    dfVisits <- dfDenominator
+    strVisitDateCol <- strDenominatorDateCol
+  }
 
   if (strNumeratorMethod == "Sum") {
     stop_if(
@@ -157,6 +170,29 @@ Timeline <- function(
   )
 
 
+  # dfVisits
+  #  - strSubjectCol
+  #  - strVisitDateCol
+
+  dfVisitsCols <- c(strSubjectCol, strVisitDateCol)
+  stopifnot(!is.null(strVisitDateCol))
+  stopifnot(all(dfVisitsCols %in% names(dfVisits)))
+  stopifnot(inherits(
+    dfVisits[[strVisitDateCol]],
+    c("Date", "POSIXct", "POSIXlt")
+  ))
+
+  visits <-
+    dfVisits %>%
+    transmute(
+      subject = .data[[strSubjectCol]],
+      date = .data[[strVisitDateCol]]
+    ) %>%
+    filter(.data$subject %in% subjects$subject &
+      !is.na(.data$date)) %>%
+    inner_join(subjects, by = "subject")
+
+
   # dfNumerator
   #  - strSubjectCol
   #  - strNumeratorCol = NULL
@@ -185,39 +221,36 @@ Timeline <- function(
         .data[[strNumeratorCol]]
       }
     ) %>%
-    filter(.data$subject %in% denominator$subject &
-      !is.na(.data$date)) %>% # keeping only subjects in denominator and with non-NA dates
+    filter(.data$subject %in% visits$subject &
+      !is.na(.data$date)) %>% # keeping only subjects in visits and with non-NA dates
     inner_join(subjects, by = "subject") # adding group
 
 
-  # Building timeline
+  # Build subject observation intervals from visits. Numerator events are
+  # attributed to the next visit and events after the last visit are clipped.
 
-  prep_denominator <-
-    denominator %>%
+  prep_visits <-
+    visits %>%
     group_by(.data$group, .data$subject) %>%
     arrange(.data$date, .by_group = TRUE) %>%
-    # previous_date is not needed, just adding it for sanity checks
-    # later on.
-    mutate(previous_denominator_date = lag(.data$date)) %>%
+    mutate(previous_visit_date = lag(.data$date)) %>%
     mutate(
-      type = 1, # Add a type flag: 1 for visit start
-      .id = row_number() # row number in the denominator table
+      type = 1,
+      .id = row_number()
     ) %>%
     ungroup()
 
   prep_numerator <-
     numerator %>%
     mutate(
-      type = 0, # add a type flag: 0 for the actual event
-      .id = NA_integer_ # placeholder to match .id column above
+      type = 0,
+      .id = NA_integer_
     )
 
-  union_numerator_denominator <- bind_rows(prep_numerator, prep_denominator)
+  union_numerator_visits <- bind_rows(prep_numerator, prep_visits)
 
-  # Assigning groups
-
-  assign_group_to_numerator_denominator <-
-    union_numerator_denominator %>%
+  assign_visit_to_numerator <-
+    union_numerator_visits %>%
     arrange(
       .data$group_level,
       .data$group,
@@ -226,192 +259,147 @@ Timeline <- function(
       .data$type
     ) %>%
     group_by(.data$group_level, .data$group, .data$subject) %>%
-    # Refers to the denominator group both the denominator and the numerator
-    # belong to
-    mutate(denominator = cumsum(.data$type)) %>%
+    mutate(visit = cumsum(.data$type)) %>%
     ungroup()
 
-  # numerator with their respective denominator group
   numerator_group <-
-    assign_group_to_numerator_denominator %>%
+    assign_visit_to_numerator %>%
     filter(.data$type == 0) %>%
-    # The numerator matches the denominator group *after* the denominator
-    # date, so we need the denominator group *before* the one assigned.
-    # In other words - numerators that happened after the previous
-    # denominator up until the current denominator, belong to the current
-    # denominator.
-    mutate(denominator = .data$denominator + 1) %>% # Adjust the denominator group
-    # index to match the
-    # denominator group it
-    # belongs to
-    select(-all_of(c(
-      ".id", "type", "previous_denominator_date", "denominator_value"
-    ))) %>%
+    # Events belong to the first visit on or after their event date.
+    mutate(visit = .data$visit + 1) %>%
+    select(-all_of(c(".id", "type", "previous_visit_date"))) %>%
     rename(numerator_date = "date")
 
-
-  # denominator with their respective group
-  denominator_group <-
-    assign_group_to_numerator_denominator %>%
+  visit_group <-
+    assign_visit_to_numerator %>%
     filter(.data$type == 1) %>%
     select(-all_of(c(".id", "type", "numerator_value"))) %>%
-    rename(denominator_date = "date")
+    rename(visit_date = "date")
 
-  # joining denominator_group with numerator_group
-  numerator_denominator_joined <-
-    denominator_group %>%
+  numerator_visits_joined <-
+    visit_group %>%
     left_join(numerator_group,
-      by = c("subject", "group", "group_level", "denominator")
+      by = c("subject", "group", "group_level", "visit")
     )
 
 
-  # check numerator falls into the right denominator interval
-  numerator_denominator_joined <-
-    numerator_denominator_joined %>%
+  # Sanity-check that every retained event falls inside its visit interval.
+  numerator_visits_joined <-
+    numerator_visits_joined %>%
     mutate(check_numerator = ifelse(is.na(.data$numerator_date), TRUE,
-      ifelse(is.na(.data$previous_denominator_date),
-        # If previous_denominator_date is
-        # NA, check only if
-        # numerator_date <= denominator_date
-        .data$numerator_date <= .data$denominator_date,
-        # If previous_denominator_date is
-        # NOT NA, check the both bounds of the
-        # interval:
-        .data$numerator_date > .data$previous_denominator_date &
-          .data$numerator_date <= .data$denominator_date
+      ifelse(is.na(.data$previous_visit_date),
+        .data$numerator_date <= .data$visit_date,
+        .data$numerator_date > .data$previous_visit_date &
+          .data$numerator_date <= .data$visit_date
       )
     ))
 
-  stopifnot(all(numerator_denominator_joined$check_numerator))
-  numerator_denominator_joined <-
-    numerator_denominator_joined %>%
-    select(-c("check_numerator", "previous_denominator_date"))
+  stopifnot(all(numerator_visits_joined$check_numerator))
 
-
-  timeline <-
-    numerator_denominator_joined %>%
+  visit_timeline <-
+    numerator_visits_joined %>%
     arrange(
       .data$subject,
       .data$group,
       .data$group_level,
-      .data$denominator_date,
-      .data$denominator
+      .data$visit_date,
+      .data$visit
     ) %>%
     group_by(
       .data$subject,
       .data$group,
       .data$group_level,
-      .data$denominator_date,
-      .data$denominator
+      .data$visit_date,
+      .data$visit
     ) %>%
     summarise(
       events = sum(.data$numerator_value, na.rm = TRUE),
-      denominator_value = first(.data$denominator_value),
       .groups = "drop"
+    )
+
+  # Build a contiguous calendar-month axis from each site's first through last
+  # exposure month.
+  site_axis <-
+    visits %>%
+    transmute(
+      group = .data$group,
+      group_level = .data$group_level,
+      denominator_month = trunc(.data$date, "months")
     ) %>%
-    group_by(.data$subject, .data$group, .data$group_level) %>%
-    mutate(numerator = cumsum(.data$events)) %>%
-    ungroup()
-
-  ##
-  ## strDomain: original
-  ## Previously returned here for strDomain == "original"
-  ##
-
-  timeline_month_gap <-
-    timeline %>%
-    group_by(.data$subject,
-      .data$group,
-      .data$group_level,
-      denominator_month = trunc(.data$denominator_date, "months")
-    ) %>%
-    summarise(
-      denominator = max(.data$denominator),
-      denominator_value = sum(.data$denominator_value, na.rm = TRUE),
-      numerator = max(.data$numerator),
-      events = sum(.data$events),
-      .groups = "drop"
-    ) %>%
-    ungroup()
-
-  ##
-  ## strDomain: month_gap
-  ## Previously returned here for strDomain == "month_gap"
-  ##
-
-
-  timeline_month <-
-    timeline_month_gap %>%
-    group_by(.data$subject, .data$group, .data$group_level) %>%
+    distinct() %>%
+    group_by(.data$group, .data$group_level) %>%
     tidyr::complete(denominator_month = seq(min(.data$denominator_month),
       max(.data$denominator_month),
       by = "months"
     )) %>%
-    tidyr::fill(denominator, numerator, .direction = "down") %>%
+    arrange(.data$denominator_month, .by_group = TRUE) %>%
+    mutate(
+      n_month = row_number(),
+      month_index = as.integer(format(.data$denominator_month, "%Y")) * 12L +
+        as.integer(format(.data$denominator_month, "%m"))
+    ) %>%
+    ungroup()
+
+  events_by_month <-
+    visit_timeline %>%
+    mutate(
+      month_index = as.integer(format(.data$visit_date, "%Y")) * 12L +
+        as.integer(format(.data$visit_date, "%m"))
+    ) %>%
+    group_by(.data$group, .data$group_level, .data$month_index) %>%
+    summarise(events = sum(.data$events), .groups = "drop")
+
+  # Reduce denominator records independently, then place those reductions on
+  # the visit-derived axis. Records before the first exposure month contribute
+  # at month 1; records after the last exposure month remain outside the axis.
+  axis_limits <-
+    site_axis %>%
+    group_by(.data$group, .data$group_level) %>%
+    summarise(
+      first_month_index = min(.data$month_index),
+      last_month_index = max(.data$month_index),
+      .groups = "drop"
+    )
+
+  denominator_by_month <-
+    denominator %>%
+    mutate(
+      month_index = as.integer(format(.data$date, "%Y")) * 12L +
+        as.integer(format(.data$date, "%m"))
+    ) %>%
+    inner_join(axis_limits, by = c("group", "group_level")) %>%
+    filter(.data$month_index <= .data$last_month_index) %>%
+    mutate(month_index = pmax(.data$month_index, .data$first_month_index)) %>%
+    group_by(.data$group, .data$group_level, .data$month_index) %>%
+    summarise(
+      denominator_value = sum(.data$denominator_value, na.rm = TRUE),
+      .groups = "drop"
+    )
+
+  timeline_site <-
+    site_axis %>%
+    left_join(events_by_month,
+      by = c("group", "group_level", "month_index")
+    ) %>%
+    left_join(denominator_by_month,
+      by = c("group", "group_level", "month_index")
+    ) %>%
     mutate(
       events = tidyr::replace_na(.data$events, 0),
       denominator_value = tidyr::replace_na(.data$denominator_value, 0)
     ) %>%
-    ungroup()
-
-  ##
-  ## strDomain: month
-  ## Previously returned here for strDomain == "month"
-  ##
-
-  # Site-level aggregation
-
-  # Step 1: Get first month for each subject (for enrollment curve)
-  first_month_per_subject <-
-    timeline_month %>%
-    group_by(.data$group, .data$group_level, .data$subject) %>%
-    summarise(first_month = min(.data$denominator_month), .groups = "drop")
-
-  # Step 2: Aggregate at site-month level
-  timeline_site <-
-    timeline_month %>%
-    group_by(.data$group, .data$group_level, .data$denominator_month) %>%
-    summarise(
-      denominator_value = sum(.data$denominator_value),
-      events = sum(.data$events),
-      num_patients = n_distinct(.data$subject),
-      .groups = "drop"
-    ) %>%
     group_by(.data$group, .data$group_level) %>%
-    arrange(.data$denominator_month) %>%
+    arrange(.data$denominator_month, .by_group = TRUE) %>%
     mutate(
-      n_month = row_number(),
-      denominator = cumsum(.data$denominator_value),
-      numerator = cumsum(.data$events)
+      numerator = cumsum(.data$events),
+      denominator = cumsum(.data$denominator_value)
     ) %>%
-    ungroup()
-
-  # Step 3: Calculate cum_num_patients (enrollment curve)
-  new_enrollments <-
-    first_month_per_subject %>%
-    group_by(.data$group, .data$group_level, .data$first_month) %>%
-    summarise(new_patients = n(), .groups = "drop")
-
-  timeline_site <-
-    timeline_site %>%
-    left_join(new_enrollments,
-      by = c("group", "group_level", "denominator_month" = "first_month")
-    ) %>%
-    mutate(new_patients = tidyr::replace_na(.data$new_patients, 0)) %>%
-    group_by(.data$group, .data$group_level) %>%
-    arrange(.data$denominator_month) %>%
-    mutate(cum_num_patients = cumsum(.data$new_patients)) %>%
-    select(-"new_patients") %>%
     ungroup() %>%
     select(
       "group", "group_level", "numerator", "denominator",
       "denominator_month", "n_month"
     ) %>%
-    # excluding num_patients and cum_num_patients from output
-    # can be added if needed in the future.
-    #  "denominator_month", "n_month", "num_patients", "cum_num_patients") %>%
     arrange(.data$group, .data$denominator) %>%
-    # Rename to GSM standard PascalCase column names
     rename(
       GroupID = "group",
       GroupLevel = "group_level",
