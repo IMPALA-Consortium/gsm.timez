@@ -91,3 +91,41 @@ test_that("Timeline preserves the deterministic site-month table", {
 
   expect_identical(actual, expected)
 })
+
+
+test_that("Timeline keeps site months with no active subject", {
+  dfSubjects <- data.frame(SubjectID = c(1, 2), SiteID = "A")
+  dfNumerator <- data.frame(
+    SubjectID = 2,
+    EventDate = as.Date("2022-05-01")
+  )
+  dfDenominator <- data.frame(
+    SubjectID = c(1, 1, 2, 2),
+    VisitDate = as.Date(c(
+      "2022-01-10", "2022-02-10", "2022-05-10", "2022-06-10"
+    ))
+  )
+
+  actual <- Timeline(
+    dfSubjects = dfSubjects,
+    dfNumerator = dfNumerator,
+    dfDenominator = dfDenominator,
+    strGroupCol = "SiteID",
+    strSubjectCol = "SubjectID",
+    strNumeratorDateCol = "EventDate",
+    strDenominatorDateCol = "VisitDate"
+  ) %>%
+    arrange(DenominatorMonth) %>%
+    as.data.frame()
+
+  expected <- data.frame(
+    GroupID = rep("A", 6),
+    GroupLevel = rep("SiteID", 6),
+    Numerator = c(0L, 0L, 0L, 0L, 1L, 1L),
+    Denominator = c(1L, 2L, 2L, 2L, 3L, 4L),
+    DenominatorMonth = seq(as.Date("2022-01-01"), by = "month", length.out = 6),
+    NMonth = 1:6
+  )
+
+  expect_identical(actual, expected)
+})

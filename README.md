@@ -54,8 +54,7 @@ library(dplyr)
 
 # Prepare data
 dfSubjects <- clindata::rawplus_dm
-dfNumerator <- clindata::rawplus_ae %>%
-  dplyr::mutate(aest_dt = as.Date(aest_dt, "%Y-%m-%d"))
+dfNumerator <- clindata::rawplus_ae
 dfDenominator <- clindata::rawplus_visdt %>%
   dplyr::mutate(visit_dt = as.Date(visit_dt, "%Y-%m-%d"))
 
@@ -86,17 +85,11 @@ clock independently:
 ``` r
 visits <- clindata::rawplus_visdt %>%
   dplyr::mutate(visit_dt = as.Date(visit_dt, "%Y-%m-%d"))
-ae <- clindata::rawplus_ae %>%
-  dplyr::mutate(aest_dt = as.Date(aest_dt, "%Y-%m-%d"))
-dm <- clindata::rawplus_dm %>%
-  dplyr::mutate(
-    firstparticipantdate = as.Date(firstparticipantdate, "%Y-%m-%d")
-  )
 
 gsm.timez::Timeline(
-  dfSubjects            = dm,
-  dfNumerator           = ae,
-  dfDenominator         = dm,
+  dfSubjects            = clindata::rawplus_dm,
+  dfNumerator           = clindata::rawplus_ae,
+  dfDenominator         = clindata::rawplus_dm,
   strGroupCol           = "invid",
   strSubjectCol         = "subjid",
   strNumeratorDateCol   = "aest_dt",

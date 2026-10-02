@@ -2,16 +2,27 @@
 
 # gsm.timez 0.0.0.9000
 
+## Breaking changes
+
+* `Timeline()` now builds a contiguous calendar-month axis per site, from the
+  site's first to its last exposure month. Months in which no subject at the
+  site is active are kept, carrying the cumulative values forward. Previously
+  these months were absent, so `NMonth` counted only months with activity.
+  Numerator and denominator values are unchanged for months present in both
+  versions, but `NMonth` shifts at sites with such gaps, which changes the
+  downstream scores and flags.
+* `strNumeratorCol` and `strDenominatorCol` now identify the numeric value
+  columns used by the corresponding `"Sum"` method, as in
+  `gsm.core::Input_Rate()`. Previously they identified a per-frame subject ID
+  column. The subject ID now comes from `strSubjectCol` in all frames.
+
+## New features
+
 * `Timeline()` gains `strNumeratorMethod` and `strDenominatorMethod`, with
   Input_Rate-style `"Count"` and `"Sum"` reductions. Both default to `"Count"`.
 * `Timeline()` gains `dfVisits` and `strVisitDateCol`, decoupling the exposure
   clock from the reported denominator. They default to `dfDenominator` and
-  `strDenominatorDateCol`, respectively, so existing callers are unchanged.
-* `strNumeratorCol` and `strDenominatorCol` now identify the numeric value
-  columns used by the corresponding `"Sum"` method.
+  `strDenominatorDateCol`, respectively.
 * A one-row-per-subject denominator frame with
   `strDenominatorMethod = "Count"` now supports a patients denominator while a
   separate visits frame supplies the exposure clock.
-* All new arguments have backward-compatible defaults. The existing visits path
-  remains byte-identical and preserves the golden totals of 4,577 adverse events
-  and 28,074 visits.

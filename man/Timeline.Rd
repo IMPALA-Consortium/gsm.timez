@@ -97,15 +97,11 @@ visits <- dplyr::mutate(
   clindata::rawplus_visdt,
   visit_dt = as.Date(visit_dt, "\%Y-\%m-\%d")
 )
-ae <- dplyr::mutate(
-  clindata::rawplus_ae,
-  aest_dt = as.Date(aest_dt, "\%Y-\%m-\%d")
-)
 
 # Visits denominator: methods default to Count, and visits are the exposure clock.
 Timeline(
   dfSubjects = clindata::rawplus_dm,
-  dfNumerator = ae,
+  dfNumerator = clindata::rawplus_ae,
   dfDenominator = visits,
   strGroupCol = "invid",
   strSubjectCol = "subjid",
@@ -113,16 +109,11 @@ Timeline(
   strDenominatorDateCol = "visit_dt"
 )
 
-dm <- dplyr::mutate(
-  clindata::rawplus_dm,
-  firstparticipantdate = as.Date(firstparticipantdate, "\%Y-\%m-\%d")
-)
-
 # Patients denominator: one row per subject; visits remain the exposure clock.
 Timeline(
-  dfSubjects = dm,
-  dfNumerator = ae,
-  dfDenominator = dm,
+  dfSubjects = clindata::rawplus_dm,
+  dfNumerator = clindata::rawplus_ae,
+  dfDenominator = clindata::rawplus_dm,
   strGroupCol = "invid",
   strSubjectCol = "subjid",
   strNumeratorDateCol = "aest_dt",
