@@ -28,21 +28,32 @@ test_that("Timeline preserves the clindata visits golden", {
   expect_equal(sum(last_month_per_site$Numerator), 4577)
   expect_equal(sum(last_month_per_site$Denominator), 28074)
 
-  site_timelines <- split(output, output$GroupID)
-  for (site_timeline in site_timelines) {
-    site_timeline <- arrange(site_timeline, DenominatorMonth)
-    site_id <- unique(site_timeline$GroupID)
+  # Each site has one row per calendar month from its first to its last visit
+  # month, including months without visits, numbered 1..K.
+  expected_axis <- visits %>%
+    filter(!is.na(visit_dt)) %>%
+    select(subjid, visit_dt) %>%
+    inner_join(clindata::rawplus_dm %>% select(subjid, invid), by = "subjid") %>%
+    group_by(GroupID = invid) %>%
+    summarise(
+      DenominatorMonth = list(seq(
+        trunc(min(visit_dt), "months"),
+        trunc(max(visit_dt), "months"),
+        by = "months"
+      )),
+      .groups = "drop"
+    ) %>%
+    tidyr::unnest(DenominatorMonth) %>%
+    group_by(GroupID) %>%
+    mutate(NMonth = row_number()) %>%
+    ungroup() %>%
+    arrange(GroupID, DenominatorMonth)
 
-    expect_equal(
-      site_timeline$NMonth,
-      seq_len(nrow(site_timeline)),
-      info = paste("GroupID", site_id)
-    )
-    expect_true(
-      all(diff(site_timeline$DenominatorMonth) > 0),
-      info = paste("GroupID", site_id)
-    )
-  }
+  actual_axis <- output %>%
+    select(GroupID, DenominatorMonth, NMonth) %>%
+    arrange(GroupID, DenominatorMonth)
+
+  expect_equal(actual_axis, expected_axis)
 })
 
 
