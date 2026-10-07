@@ -1,5 +1,5 @@
-# For join_by() prefixes
-utils::globalVariables(c("x", "y"))
+# For join_by() prefixes and closest()
+utils::globalVariables(c("x", "y", "closest"))
 
 #' @keywords internal
 "_PACKAGE"
