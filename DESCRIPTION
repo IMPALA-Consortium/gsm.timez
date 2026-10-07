@@ -17,7 +17,7 @@ Remotes:
     gsm.reporting=Gilead-Public/gsm.reporting@main,
     gsm.kri=Gilead-Public/gsm.kri@main
 Imports:
-    dplyr,
+    dplyr (>= 1.1.0),
     fontawesome,
     ggplot2,
     plotly,

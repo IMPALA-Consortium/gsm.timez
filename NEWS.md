@@ -22,7 +22,19 @@
   Input_Rate-style `"Count"` and `"Sum"` reductions. Both default to `"Count"`.
 * `Timeline()` gains `dfVisits` and `strVisitDateCol`, decoupling the exposure
   clock from the reported denominator. They default to `dfDenominator` and
-  `strDenominatorDateCol`, respectively.
+  `strDenominatorDateCol`, respectively. `dfVisits` sets each site's months
+  and, through `strKnownAt`, when each numerator and denominator row counts.
+* `Timeline()` gains `strKnownAt = c("Interval", "Date")`, one rule that
+  places every numerator and denominator row in the month in which the site
+  knows it. `"Interval"` (default) counts a row at the subject's next visit and
+  drops rows after the subject's last visit. `"Date"` counts a row in its own
+  month while the subject has visits, for rows whose date already says when
+  the site knows (for example lab samples or study dropouts). Under
+  `"Interval"` the denominator now follows the same rule as the numerator;
+  previously a denominator row counted in its own month, even after the
+  subject's last visit. Output on clindata (visits and patients
+  denominators) is unchanged, because every denominator row falls on a visit
+  day.
 * A one-row-per-subject denominator frame with
   `strDenominatorMethod = "Count"` now supports a patients denominator while a
   separate visits frame supplies the exposure clock.

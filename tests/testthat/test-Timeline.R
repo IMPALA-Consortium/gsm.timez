@@ -79,6 +79,7 @@ describe("Input checks", {
   it("errors on an unknown method value", {
     expect_error(run(strNumeratorMethod = "Mean"), "should be one of")
     expect_error(run(strDenominatorMethod = "Mean"), "should be one of")
+    expect_error(run(strKnownAt = "Visit"), "should be one of")
   })
 
   it("errors when no numerator or denominator subject is in dfSubjects or dfVisits", {
@@ -226,19 +227,96 @@ describe('strKnownAt = "Interval"', {
   })
 
   it("moves a row after a visit to the subject's next visit", {
-    expect_equal(by_month("S2", "2022-02-25")$Numerator, c(0, 0, 0, 1))
+    out <- by_month("S2", "2022-02-25")
+    expect_equal(out$Numerator, c(0, 0, 0, 1))
+    expect_equal(out$Denominator, c(0, 0, 0, 1))
   })
 
   it("does not step in a month with no visit", {
-    expect_equal(by_month("S1", "2022-03-15")$Numerator, c(0, 0, 1, 1))
+    out <- by_month("S1", "2022-03-15")
+    expect_equal(out$Numerator, c(0, 0, 1, 1))
+    expect_equal(out$Denominator, c(0, 0, 1, 1))
   })
 
   it("drops a row after the subject's last visit, in the same month", {
-    expect_equal(by_month("S1", "2022-04-20")$Numerator, c(0, 0, 0, 0))
+    out <- by_month("S1", "2022-04-20")
+    expect_equal(out$Numerator, c(0, 0, 0, 0))
+    expect_equal(out$Denominator, c(0, 0, 0, 0))
   })
 
   it("drops a row in a month after the subject's last visit month", {
-    expect_equal(by_month("S1", "2022-05-02")$Numerator, c(0, 0, 0, 0))
+    out <- by_month("S1", "2022-05-02")
+    expect_equal(out$Numerator, c(0, 0, 0, 0))
+    expect_equal(out$Denominator, c(0, 0, 0, 0))
+  })
+})
+
+
+describe('strKnownAt = "Date"', {
+  # Same visits and rows as the Interval section. Months Feb-May; March has
+  # no visit. One row per it(), in both frames; values are Feb-May.
+  subjects <- data.frame(SubjectID = c("S1", "S2"), SiteID = "A")
+  visits <- data.frame(
+    SubjectID = c("S1", "S1", "S2", "S2"),
+    VisitDate = as.Date(c("2022-02-10", "2022-04-10", "2022-02-20", "2022-05-05"))
+  )
+  by_month <- function(subject, date) {
+    row <- data.frame(SubjectID = subject, Date = as.Date(date))
+    Timeline(
+      dfSubjects = subjects,
+      dfNumerator = row,
+      dfDenominator = row,
+      strGroupCol = "SiteID",
+      strSubjectCol = "SubjectID",
+      strNumeratorDateCol = "Date",
+      strDenominatorDateCol = "Date",
+      dfVisits = visits,
+      strVisitDateCol = "VisitDate",
+      strKnownAt = "Date"
+    ) %>%
+      arrange(DenominatorMonth)
+  }
+
+  it("drops a row in a month before the subject's first visit month", {
+    out <- by_month("S1", "2022-01-20")
+    expect_equal(out$Numerator, c(0, 0, 0, 0))
+    expect_equal(out$Denominator, c(0, 0, 0, 0))
+  })
+
+  it("counts a row before the first visit, in the same month, in that month", {
+    out <- by_month("S1", "2022-02-05")
+    expect_equal(out$Numerator, c(1, 1, 1, 1))
+    expect_equal(out$Denominator, c(1, 1, 1, 1))
+  })
+
+  it("counts a row on a visit day in that month", {
+    out <- by_month("S1", "2022-02-10")
+    expect_equal(out$Numerator, c(1, 1, 1, 1))
+    expect_equal(out$Denominator, c(1, 1, 1, 1))
+  })
+
+  it("counts a row after a visit, in the same month, in that month", {
+    out <- by_month("S2", "2022-02-25")
+    expect_equal(out$Numerator, c(1, 1, 1, 1))
+    expect_equal(out$Denominator, c(1, 1, 1, 1))
+  })
+
+  it("moves a row in a month with no visit to the subject's next visit month", {
+    out <- by_month("S1", "2022-03-15")
+    expect_equal(out$Numerator, c(0, 0, 1, 1))
+    expect_equal(out$Denominator, c(0, 0, 1, 1))
+  })
+
+  it("counts a row after the subject's last visit, in the same month, in that month", {
+    out <- by_month("S1", "2022-04-20")
+    expect_equal(out$Numerator, c(0, 0, 1, 1))
+    expect_equal(out$Denominator, c(0, 0, 1, 1))
+  })
+
+  it("drops a row in a month after the subject's last visit month", {
+    out <- by_month("S1", "2022-05-02")
+    expect_equal(out$Numerator, c(0, 0, 0, 0))
+    expect_equal(out$Denominator, c(0, 0, 0, 0))
   })
 })
 

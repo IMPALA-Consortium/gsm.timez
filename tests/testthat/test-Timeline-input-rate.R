@@ -1,10 +1,12 @@
 # Timeline() at a site-month equals gsm.core::Input_Rate() run on the rows
-# known by the end of that month, summed by site:
-#   - a denominator row counts once its date is on or before the month end;
-#   - a numerator row counts once the subject has a visit on or after its date,
-#     and that visit is on or before the month end.
-# Checked for every site-month on clindata, for the visits and the patients
-# denominators.
+# known by the end of that month, summed by site. With V = the subject's visits
+# on or before the month end, a numerator or denominator row is known:
+#   - strKnownAt = "Interval": when its date is on or before the last date in V;
+#   - strKnownAt = "Date": when its month is from the subject's first visit
+#     month to the month of the last date in V.
+# Checked for every site-month on clindata: C1 (AEs / visits) and C2 (AEs /
+# patients) under "Interval"; C3 (dropouts / patients) and C4 (grade 3-4 labs /
+# graded labs) under "Date".
 
 describe("Timeline() on clindata", {
   skip_if_not_installed("clindata")
@@ -13,32 +15,110 @@ describe("Timeline() on clindata", {
   ae <- clindata::rawplus_ae
   visits <- clindata::rawplus_visdt %>%
     dplyr::mutate(visit_dt = as.Date(visit_dt, "%Y-%m-%d"))
+  dropouts <- clindata::rawplus_studcomp %>%
+    dplyr::filter(.data$compyn == "N") %>%
+    dplyr::mutate(comp_dt = as.Date(substr(.data$mincreated_dts, 1, 10)))
+  labs <- clindata::rawplus_lb %>%
+    dplyr::filter(.data$toxgrg_nsv %in% c("0", "1", "2", "3", "4")) %>%
+    dplyr::select("subjid", "lb_dt", "toxgrg_nsv")
+  labs_grade_3_4 <- dplyr::filter(labs, .data$toxgrg_nsv %in% c("3", "4"))
 
-  timeline_visits <- Timeline(
-    dfSubjects = dm,
-    dfNumerator = ae,
-    dfDenominator = visits,
-    strGroupCol = "invid",
-    strSubjectCol = "subjid",
-    strNumeratorDateCol = "aest_dt",
-    strDenominatorDateCol = "visit_dt"
-  )
-  timeline_patients <- Timeline(
-    dfSubjects = dm,
-    dfNumerator = ae,
-    dfDenominator = dm,
-    strGroupCol = "invid",
-    strSubjectCol = "subjid",
-    strNumeratorDateCol = "aest_dt",
-    strDenominatorDateCol = "firstparticipantdate",
-    dfVisits = visits,
-    strVisitDateCol = "visit_dt"
-  )
+  timeline <- function(dfNumerator, dfDenominator, strNumeratorDateCol,
+                       strDenominatorDateCol, ...) {
+    Timeline(
+      dfSubjects = dm,
+      dfNumerator = dfNumerator,
+      dfDenominator = dfDenominator,
+      strGroupCol = "invid",
+      strSubjectCol = "subjid",
+      strNumeratorDateCol = strNumeratorDateCol,
+      strDenominatorDateCol = strDenominatorDateCol,
+      ...
+    )
+  }
   actual <- dplyr::bind_rows(
-    visits = timeline_visits,
-    patients = timeline_patients,
-    .id = "denominator"
+    C1 = timeline(ae, visits, "aest_dt", "visit_dt"),
+    C2 = timeline(
+      ae, dm, "aest_dt", "firstparticipantdate",
+      dfVisits = visits, strVisitDateCol = "visit_dt"
+    ),
+    C3 = timeline(
+      dropouts, dm, "comp_dt", "firstparticipantdate",
+      dfVisits = visits, strVisitDateCol = "visit_dt", strKnownAt = "Date"
+    ),
+    C4 = timeline(
+      labs_grade_3_4, labs, "lb_dt", "lb_dt",
+      dfVisits = visits, strVisitDateCol = "visit_dt", strKnownAt = "Date"
+    ),
+    .id = "combo"
   )
+
+  # Input_Rate() on the rows known at each month end, for every month on the
+  # clindata axis. combos: name = list(num, num_date, den, den_date, den_col);
+  # den_col names a count column summed with "Sum" (NULL: one per row).
+  expected_by_month <- function(combos, strKnownAt) {
+    month_key <- function(x) as.integer(format(x, "%Y%m"))
+    known_at <- function(df, strDateCol, window) {
+      df <- dplyr::inner_join(df, window, by = "subjid")
+      if (strKnownAt == "Interval") {
+        dplyr::filter(df, .data[[strDateCol]] <= .data$last_visit)
+      } else {
+        dplyr::filter(
+          df,
+          month_key(.data[[strDateCol]]) >= month_key(.data$first_visit),
+          month_key(.data[[strDateCol]]) <= month_key(.data$last_visit)
+        )
+      }
+    }
+    input_rate_by_site <- function(dfNumerator, dfDenominator, den_col) {
+      gsm.core::Input_Rate(
+        dfSubjects = dm,
+        dfNumerator = dfNumerator,
+        dfDenominator = dfDenominator,
+        strGroupCol = "invid",
+        strSubjectCol = "subjid",
+        strDenominatorMethod = if (is.null(den_col)) "Count" else "Sum",
+        strDenominatorCol = den_col
+      ) %>%
+        dplyr::group_by(.data$GroupID) %>%
+        dplyr::summarise(
+          Numerator = sum(.data$Numerator),
+          Denominator = sum(.data$Denominator),
+          .groups = "drop"
+        )
+    }
+
+    months <- sort(unique(actual$DenominatorMonth))
+    purrr::map_dfr(months, function(month) {
+      month_end <- seq(month, by = "month", length.out = 2)[2] - 1
+      window <- visits %>%
+        dplyr::filter(.data$visit_dt <= month_end) %>%
+        dplyr::group_by(.data$subjid) %>%
+        dplyr::summarise(
+          first_visit = min(.data$visit_dt),
+          last_visit = max(.data$visit_dt),
+          .groups = "drop"
+        )
+      purrr::map_dfr(combos, function(combo) {
+        input_rate_by_site(
+          known_at(combo$num, combo$num_date, window),
+          known_at(combo$den, combo$den_date, window),
+          combo$den_col
+        )
+      }, .id = "combo") %>%
+        dplyr::mutate(DenominatorMonth = month)
+    })
+  }
+
+  compare <- function(expected) {
+    actual %>%
+      dplyr::filter(.data$combo %in% unique(expected$combo)) %>%
+      dplyr::left_join(
+        expected,
+        by = c("combo", "GroupID", "DenominatorMonth"),
+        suffix = c("", "_expected")
+      )
+  }
 
   it("has one row per calendar month from each site's first to last visit month", {
     expected_axis <- visits %>%
@@ -60,7 +140,7 @@ describe("Timeline() on clindata", {
       dplyr::ungroup() %>%
       dplyr::arrange(GroupID, DenominatorMonth)
 
-    for (output in list(timeline_visits, timeline_patients)) {
+    for (output in split(actual, actual$combo)) {
       actual_axis <- output %>%
         dplyr::select(GroupID, DenominatorMonth, NMonth) %>%
         dplyr::arrange(GroupID, DenominatorMonth)
@@ -69,48 +149,35 @@ describe("Timeline() on clindata", {
   })
 
   it("equals Input_Rate on the rows known by each month end, under Interval (C1, C2)", {
-    input_rate_by_site <- function(dfNumerator, dfDenominator) {
-      gsm.core::Input_Rate(
-        dfSubjects = dm,
-        dfNumerator = dfNumerator,
-        dfDenominator = dfDenominator,
-        strGroupCol = "invid",
-        strSubjectCol = "subjid"
-      ) %>%
-        dplyr::group_by(.data$GroupID) %>%
-        dplyr::summarise(
-          Numerator = sum(.data$Numerator),
-          Denominator = sum(.data$Denominator),
-          .groups = "drop"
+    compared <- compare(expected_by_month(
+      list(
+        C1 = list(num = ae, num_date = "aest_dt", den = visits, den_date = "visit_dt"),
+        C2 = list(num = ae, num_date = "aest_dt", den = dm, den_date = "firstparticipantdate")
+      ),
+      strKnownAt = "Interval"
+    ))
+
+    expect_equal(nrow(compared), 2 * 20080)
+    expect_equal(compared$Numerator, compared$Numerator_expected)
+    expect_equal(compared$Denominator, compared$Denominator_expected)
+  })
+
+  it("equals Input_Rate on the rows known by each month end, under Date (C3, C4)", {
+    # One row per subject and lab date, with the number of graded samples:
+    # Sum over these counts equals Count over the 571,170 sample rows.
+    lab_counts <- labs %>%
+      dplyr::count(.data$subjid, .data$lb_dt, name = "samples")
+
+    compared <- compare(expected_by_month(
+      list(
+        C3 = list(num = dropouts, num_date = "comp_dt", den = dm, den_date = "firstparticipantdate"),
+        C4 = list(
+          num = labs_grade_3_4, num_date = "lb_dt",
+          den = lab_counts, den_date = "lb_dt", den_col = "samples"
         )
-    }
-
-    months <- sort(unique(timeline_visits$DenominatorMonth))
-    expected <- purrr::map_dfr(months, function(month) {
-      month_end <- seq(month, by = "month", length.out = 2)[2] - 1
-      visits_known <- dplyr::filter(visits, .data$visit_dt <= month_end)
-      last_visit <- visits_known %>%
-        dplyr::group_by(.data$subjid) %>%
-        dplyr::summarise(last_visit = max(.data$visit_dt), .groups = "drop")
-      ae_known <- ae %>%
-        dplyr::inner_join(last_visit, by = "subjid") %>%
-        dplyr::filter(.data$aest_dt <= .data$last_visit)
-      patients_known <- dplyr::filter(dm, .data$firstparticipantdate <= month_end)
-
-      dplyr::bind_rows(
-        visits = input_rate_by_site(ae_known, visits_known),
-        patients = input_rate_by_site(ae_known, patients_known),
-        .id = "denominator"
-      ) %>%
-        dplyr::mutate(DenominatorMonth = month)
-    })
-
-    compared <- actual %>%
-      dplyr::left_join(
-        expected,
-        by = c("denominator", "GroupID", "DenominatorMonth"),
-        suffix = c("", "_expected")
-      )
+      ),
+      strKnownAt = "Date"
+    ))
 
     expect_equal(nrow(compared), 2 * 20080)
     expect_equal(compared$Numerator, compared$Numerator_expected)
@@ -119,16 +186,17 @@ describe("Timeline() on clindata", {
 
   it("keeps the clindata totals: 4577 AEs, 28074 visits, 1301 patients", {
     final <- actual %>%
-      dplyr::group_by(.data$denominator, .data$GroupID) %>%
+      dplyr::filter(.data$combo %in% c("C1", "C2")) %>%
+      dplyr::group_by(.data$combo, .data$GroupID) %>%
       dplyr::filter(.data$NMonth == max(.data$NMonth)) %>%
-      dplyr::group_by(.data$denominator) %>%
+      dplyr::group_by(.data$combo) %>%
       dplyr::summarise(
         Numerator = sum(.data$Numerator),
         Denominator = sum(.data$Denominator),
         .groups = "drop"
       )
     expect_equal(final$Numerator, c(4577, 4577))
-    expect_equal(final$Denominator[final$denominator == "patients"], 1301)
-    expect_equal(final$Denominator[final$denominator == "visits"], 28074)
+    expect_equal(final$Denominator[final$combo == "C2"], 1301)
+    expect_equal(final$Denominator[final$combo == "C1"], 28074)
   })
 })

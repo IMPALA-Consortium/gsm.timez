@@ -18,7 +18,8 @@ Timeline(
   strNumeratorMethod = c("Count", "Sum"),
   strDenominatorMethod = c("Count", "Sum"),
   dfVisits = NULL,
-  strVisitDateCol = NULL
+  strVisitDateCol = NULL,
+  strKnownAt = c("Interval", "Date")
 )
 }
 \arguments{
@@ -26,11 +27,13 @@ Timeline(
 variables.}
 
 \item{dfNumerator}{A data frame containing event records (the numerator).
-This must contain a subject ID column and a date column.}
+This must contain a subject ID column and a date column. Rows are placed
+in time by \code{strKnownAt}.}
 
 \item{dfDenominator}{A data frame containing the records reduced into the
 reported denominator. This must contain a subject ID column and a date
-column.}
+column. Rows are placed in time by \code{strKnownAt}, with the same rule as
+\code{dfNumerator}.}
 
 \item{strGroupCol}{The name of the column in \code{dfSubjects} used for
 grouping subjects (e.g., "invid", "country").}
@@ -65,12 +68,31 @@ contributes 1 per row and \code{"Sum"} contributes values from
 contributes 1 per row and \code{"Sum"} contributes values from
 \code{strDenominatorCol}. Defaults to \code{"Count"}.}
 
-\item{dfVisits}{A data frame containing exposure visit records used to build
-the monthly timeline and each subject's observation window. If \code{NULL},
+\item{dfVisits}{A data frame with the dates on which the site collects data
+for each subject (normally visits). They set each site's months, from the
+first to the last visit month at the site, and, through \code{strKnownAt}, the
+month in which each numerator and denominator row counts. If \code{NULL},
 defaults to \code{dfDenominator}.}
 
 \item{strVisitDateCol}{The name of the date column in \code{dfVisits}. When
 \code{dfVisits} is \code{NULL}, defaults to \code{strDenominatorDateCol}.}
+
+\item{strKnownAt}{When a numerator or denominator row becomes known to the
+site. One rule applies to both frames:
+\describe{
+\item{\code{"Interval"} (default)}{At the subject's next \code{dfVisits} date on
+or after the row's date; a row on a visit day counts at that visit. A
+row before the subject's first visit counts at the first visit. A row
+after the subject's last visit is dropped. Fits rows that the site
+learns about at visits, such as adverse events by onset date.}
+\item{\code{"Date"}}{In the row's own month if the subject has a visit in
+that month, otherwise in the subject's next month with a visit. A row
+in a month before the subject's first visit month, or after the
+subject's last visit month, is dropped. Fits rows whose date already
+says when the site knows, such as lab samples or study dropouts.}
+}
+Under both rules a row counts only in a month in which its subject has a
+visit, so a month with no visit at the site repeats the previous value.}
 }
 \value{
 A tibble with site-level monthly aggregations containing:
@@ -86,10 +108,10 @@ subjects at the site up to that month.}
 }
 }
 \description{
-This function generates a site-level (group-level) timeline by attributing
-numerator events (e.g., adverse events, required reports) to exposure visits
-and reducing denominator records independently. It calculates cumulative
-metrics aggregated at the site/group level by month.
+This function generates a site-level (group-level) timeline of cumulative
+numerator and denominator values by month. The value at a month is what the
+site knew by the end of that month: \code{strKnownAt} sets when each numerator
+and denominator row becomes known, from each subject's \code{dfVisits} dates.
 }
 \examples{
 \dontshow{if (requireNamespace("clindata", quietly = TRUE)) withAutoprint(\{ # examplesIf}
