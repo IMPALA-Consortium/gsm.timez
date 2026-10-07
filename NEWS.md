@@ -26,3 +26,7 @@
 * A one-row-per-subject denominator frame with
   `strDenominatorMethod = "Count"` now supports a patients denominator while a
   separate visits frame supplies the exposure clock.
+* `Timeline()` now stops with an error when `dfNumerator` or `dfDenominator`
+  has rows but none of its subjects is in `dfSubjects`, or none is in
+  `dfVisits`. Previously a numerator with no matching subject (for example, a
+  different subject ID format) gave a numerator of 0 without a message.

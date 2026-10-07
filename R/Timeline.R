@@ -187,19 +187,6 @@ Timeline <- function(
       !is.na(.data$date)) %>% # keeping only subjects in dfSubjects and with non-NA dates
     inner_join(subjects, by = "subject") # adding group
 
-  denominator_by_subject <-
-    denominator %>%
-    group_by(.data$subject) %>%
-    summarise(
-      denominator_value = sum(.data$denominator_value, na.rm = TRUE),
-      .groups = "drop"
-    )
-
-  stop_if(
-    cnd = all(denominator_by_subject$denominator_value == 0),
-    message = "All denominator values are 0, please check `dfDenominator`"
-  )
-
 
   # dfVisits
   #  - strSubjectCol
@@ -255,6 +242,39 @@ Timeline <- function(
     filter(.data$subject %in% visits$subject &
       !is.na(.data$date)) %>% # keeping only subjects in visits and with non-NA dates
     inner_join(subjects, by = "subject") # adding group
+
+
+  # A numerator or denominator frame with rows must share at least one subject
+  # with dfSubjects and with dfVisits.
+  frame_subjects <- list(
+    dfDenominator = dfDenominator[[strSubjectCol]],
+    dfNumerator = dfNumerator[[strSubjectCol]]
+  )
+  for (strFrame in names(frame_subjects)) {
+    ids <- frame_subjects[[strFrame]]
+    if (length(ids) == 0) next
+    stop_if(
+      cnd = !any(ids %in% subjects$subject),
+      message = paste0("No `", strFrame, "` subject is in `dfSubjects`")
+    )
+    stop_if(
+      cnd = !any(ids %in% visits$subject),
+      message = paste0("No `", strFrame, "` subject is in `dfVisits`")
+    )
+  }
+
+  denominator_by_subject <-
+    denominator %>%
+    group_by(.data$subject) %>%
+    summarise(
+      denominator_value = sum(.data$denominator_value, na.rm = TRUE),
+      .groups = "drop"
+    )
+
+  stop_if(
+    cnd = all(denominator_by_subject$denominator_value == 0),
+    message = "All denominator values are 0, please check `dfDenominator`"
+  )
 
 
   # Build subject observation intervals from visits. Numerator events are
