@@ -50,123 +50,227 @@ rows <- data.frame(
 numerator <- rows[rows$row %in% c("a", "e", "g"), ]
 denominator <- rows
 
-timelines <- lapply(c(Interval = "Interval", Date = "Date"), function(rule) {
-  Timeline(
-    dfSubjects = subjects,
-    dfNumerator = numerator,
-    dfDenominator = denominator,
-    strGroupCol = "site",
-    strSubjectCol = "subjid",
-    strNumeratorDateCol = "date",
-    strDenominatorDateCol = "date",
-    dfVisits = visits,
-    strVisitDateCol = "visit_dt",
-    strKnownAt = rule
-  )
-})
+out_interval <- Timeline(
+  dfSubjects = subjects,
+  dfNumerator = numerator,
+  dfDenominator = denominator,
+  strGroupCol = "site",
+  strSubjectCol = "subjid",
+  strNumeratorDateCol = "date",
+  strDenominatorDateCol = "date",
+  dfVisits = visits,
+  strVisitDateCol = "visit_dt",
+  strKnownAt = "Interval"
+)
+
+out_date <- Timeline(
+  dfSubjects = subjects,
+  dfNumerator = numerator,
+  dfDenominator = denominator,
+  strGroupCol = "site",
+  strSubjectCol = "subjid",
+  strNumeratorDateCol = "date",
+  strDenominatorDateCol = "date",
+  dfVisits = visits,
+  strVisitDateCol = "visit_dt",
+  strKnownAt = "Date"
+)
 ```
 
 ```{r helpers}
 library(dplyr)
 library(ggplot2)
 
-timelines <- lapply(timelines, arrange, NMonth)
-num_rows <- numerator$row
-mk <- function(x) as.integer(format(x, "%Y%m"))
-som <- function(x) as.Date(format(x, "%Y-%m-01"))
-eom <- function(x) as.Date(sapply(x, function(z) seq(som(z), by = "month", length.out = 2)[2] - 1))
+timelines <- lapply(
+  list(Interval = out_interval, Date = out_date),
+  function(timeline) arrange(timeline, .data$NMonth)
+)
+rules <- names(timelines)
+numerator_rows <- numerator$row
+n_rows <- nrow(rows)
+
+month_key <- function(x) as.integer(format(x, "%Y%m"))
+month_start <- function(x) as.Date(format(x, "%Y-%m-01"))
+# First day of the next month (no month has more than 31 days).
+next_month_start <- function(x) month_start(month_start(x) + 31)
+
+# The site's months run from the first to the last visit month.
+visit_days <- sort(visits$visit_dt)
+visit_months <- unique(month_start(visit_days))
+site_months <- seq(min(visit_months), max(visit_months), by = "month")
+no_visit_months <- site_months[!site_months %in% visit_months]
 
 # Placement helper: the visit date at which a row counts (NA = dropped).
-v <- sort(visits$visit_dt)
-target <- function(x, rule) {
+place_row <- function(date, rule) {
   if (rule == "Interval") {
-    later <- v[v >= x]
-    return(if (length(later)) later[1] else as.Date(NA))
+    later_visits <- visit_days[visit_days >= date]
+    return(if (length(later_visits)) later_visits[1] else as.Date(NA))
   }
-  if (mk(x) < mk(v[1]) || mk(x) > mk(max(v))) return(as.Date(NA))
-  if (mk(x) %in% mk(v)) return(x)
-  min(v[mk(v) > mk(x)])
+  row_month <- month_key(date)
+  visit_keys <- month_key(visit_days)
+  if (row_month < min(visit_keys) || row_month > max(visit_keys)) {
+    return(as.Date(NA))
+  }
+  if (row_month %in% visit_keys) {
+    return(date)
+  }
+  min(visit_days[visit_keys > row_month])
 }
-placed <- bind_rows(lapply(c("Interval", "Date"), function(r) {
-  rows %>% mutate(
-    rule = r, to = as.Date(sapply(date, target, rule = r)), month = som(to),
-    outcome = factor(
-      case_when(is.na(to) ~ "dropped", mk(to) == mk(date) ~ "own month", TRUE ~ "later month"),
-      c("own month", "later month", "dropped")
+outcome_colours <- c(
+  "own month" = "#009E73", "later month" = "#CC79A7", "dropped" = "#D55E00"
+)
+placed <- bind_rows(lapply(rules, function(known_at) {
+  rows %>%
+    mutate(
+      rule = known_at,
+      count_date = as.Date(sapply(.data$date, place_row, rule = known_at)),
+      count_month = month_start(.data$count_date),
+      outcome = factor(
+        case_when(
+          is.na(.data$count_date) ~ "dropped",
+          month_key(.data$count_date) == month_key(.data$date) ~ "own month",
+          TRUE ~ "later month"
+        ),
+        names(outcome_colours)
+      )
     )
-  )
-})) %>% mutate(rule = factor(rule, c("Interval", "Date")))
+})) %>%
+  mutate(rule = factor(.data$rule, rules))
 ```
 
 ```{r check}
 # The placement helper gives the same monthly counts as Timeline().
-for (r in names(timelines)) {
-  out <- timelines[[r]]
-  p <- filter(placed, rule == r, !is.na(to))
-  counts <- function(keep) {
-    vapply(out$Month, function(m) sum(p$month <= m & p$row %in% keep), numeric(1))
+for (known_at in rules) {
+  timeline <- timelines[[known_at]]
+  counted <- filter(placed, .data$rule == known_at, !is.na(.data$count_date))
+  running_count <- function(row_ids) {
+    vapply(timeline$Month, function(month) {
+      sum(counted$count_month <= month & counted$row %in% row_ids)
+    }, numeric(1))
   }
   stopifnot(
-    all.equal(out$Numerator, counts(num_rows), check.attributes = FALSE),
-    all.equal(out$Denominator, counts(rows$row), check.attributes = FALSE)
+    all.equal(
+      timeline$Numerator, running_count(numerator_rows),
+      check.attributes = FALSE
+    ),
+    all.equal(
+      timeline$Denominator, running_count(rows$row),
+      check.attributes = FALSE
+    )
   )
 }
 ```
 
 ```{r fig-rows, fig.width = 11, fig.height = 4.6}
 case_text <- c(
-  a = "before the first visit month", b = "first visit month, before the visit",
-  c = "on a visit day", d = "between two visits, same month",
-  e = "after a visit; next visit in a later month", f = "in a month with no visit",
-  g = "after the last visit, same month", h = "after the last visit month"
+  a = "before the first visit month",
+  b = "first visit month, before the visit",
+  c = "on a visit day",
+  d = "between two visits, same month",
+  e = "after a visit; next visit in a later month",
+  f = "in a month with no visit",
+  g = "after the last visit, same month",
+  h = "after the last visit month"
 )
-months <- tibble(m = seq(as.Date("2022-01-01"), as.Date("2022-06-01"), by = "month")) %>%
-  mutate(
-    xmax = eom(m) + 1, site = m >= as.Date("2022-02-01") & m <= as.Date("2022-05-01"),
-    gap = m == as.Date("2022-03-01"), k = cumsum(site), lab = if_else(site, paste("month", k), "")
+all_dates <- c(rows$date, visits$visit_dt)
+plot_months <- tibble(
+  month = seq(
+    month_start(min(all_dates)), month_start(max(all_dates)),
+    by = "month"
   )
-site_months <- filter(months, site)
-oc <- c("own month" = "#009E73", "later month" = "#CC79A7", "dropped" = "#D55E00")
-rule_lab <- as_labeller(c(Interval = "strKnownAt = \"Interval\"", Date = "strKnownAt = \"Date\""))
+) %>%
+  mutate(
+    month_end = next_month_start(.data$month),
+    site_month = .data$month %in% site_months,
+    no_visit = .data$month %in% no_visit_months,
+    label = if_else(
+      .data$site_month, paste("month", cumsum(.data$site_month)), ""
+    )
+  )
+plot_site_months <- filter(plot_months, .data$site_month)
+rule_labels <- as_labeller(c(
+  Interval = "strKnownAt = \"Interval\"", Date = "strKnownAt = \"Date\""
+))
+visit_text <- paste(
+  as.integer(format(visit_days, "%d")), format(visit_days, "%b"),
+  collapse = ", "
+)
 
-g <- placed %>% mutate(y = 9 - match(row, letters))
-row_labels <- paste0(names(case_text), ". ", format(rows$date, "%d %b"), ": ", case_text)
+# Row a on the top line, row h on line 1; the visits above row a.
+plot_rows <- placed %>%
+  mutate(y = n_rows + 1 - match(.data$row, rows$row))
+row_labels <- paste0(
+  rows$row, ". ", format(rows$date, "%d %b"), ": ", case_text[rows$row]
+)
 ggplot() +
   geom_rect(
-    data = site_months, aes(xmin = m, xmax = xmax, ymin = 0.4, ymax = 9.6, fill = gap),
+    data = plot_site_months,
+    aes(
+      xmin = month, xmax = month_end, ymin = 0.4, ymax = n_rows + 1.6,
+      fill = no_visit
+    ),
     colour = "grey75", show.legend = FALSE
   ) +
-  geom_text(data = site_months, aes(m + 14, 10.1, label = lab), size = 3, colour = "grey30") +
-  geom_vline(data = visits, aes(xintercept = visit_dt), linetype = "dashed", colour = "grey45") +
-  geom_point(data = visits, aes(visit_dt, 9.2), shape = 23, size = 2.6, fill = "grey25") +
+  geom_text(
+    data = plot_site_months, aes(month + 14, n_rows + 2.1, label = label),
+    size = 3, colour = "grey30"
+  ) +
+  geom_vline(
+    data = visits, aes(xintercept = visit_dt),
+    linetype = "dashed", colour = "grey45"
+  ) +
+  geom_point(
+    data = visits, aes(visit_dt, n_rows + 1.2),
+    shape = 23, size = 2.6, fill = "grey25"
+  ) +
   geom_tile(
-    data = filter(g, !is.na(to)),
-    aes(x = month + 14, y = y, width = 26, height = 0.7, colour = outcome),
+    data = filter(plot_rows, !is.na(.data$count_date)),
+    aes(
+      x = count_month + 14, y = y, width = 26, height = 0.7,
+      colour = outcome
+    ),
     fill = NA, linewidth = 0.9, show.legend = FALSE
   ) +
   geom_segment(
-    data = filter(g, !is.na(to), to != date),
-    aes(date + 1, y, xend = to - 1, yend = y, colour = outcome),
-    arrow = arrow(length = unit(1.5, "mm"), type = "closed"), show.legend = FALSE
+    data = filter(
+      plot_rows, !is.na(.data$count_date), .data$count_date != .data$date
+    ),
+    aes(date + 1, y, xend = count_date - 1, yend = y, colour = outcome),
+    arrow = arrow(length = unit(1.5, "mm"), type = "closed"),
+    show.legend = FALSE
   ) +
-  geom_point(data = g, aes(date, y, colour = outcome, shape = outcome == "dropped"), size = 2.8, stroke = 1.4) +
-  facet_wrap(~rule, ncol = 2, labeller = rule_lab) +
+  geom_point(
+    data = plot_rows,
+    aes(date, y, colour = outcome, shape = outcome == "dropped"),
+    size = 2.8, stroke = 1.4
+  ) +
+  facet_wrap(~rule, ncol = 2, labeller = rule_labels) +
   scale_fill_manual(values = c(`FALSE` = "white", `TRUE` = "grey90")) +
-  scale_colour_manual(values = oc, name = "The row counts in its") +
+  scale_colour_manual(
+    values = outcome_colours, name = "The row counts in its"
+  ) +
   scale_shape_manual(values = c(`FALSE` = 16, `TRUE` = 4), guide = "none") +
   guides(colour = guide_legend(override.aes = list(shape = c(16, 16, 4)))) +
-  scale_y_continuous(breaks = c(9.2, 8:1), labels = c("visits", row_labels), limits = c(0.4, 10.3)) +
+  scale_y_continuous(
+    breaks = c(n_rows + 1.2, n_rows:1), labels = c("visits", row_labels),
+    limits = c(0.4, n_rows + 2.3)
+  ) +
   scale_x_date(
-    limits = as.Date(c("2022-01-01", "2022-07-01")), expand = c(0, 0),
-    breaks = months$m + 14, date_labels = "%b"
+    limits = c(min(plot_months$month), max(plot_months$month_end)),
+    expand = c(0, 0), breaks = plot_months$month + 14, date_labels = "%b"
   ) +
   labs(
-    x = NULL, y = NULL, title = "1. One line per row; the box is the month in which it counts",
-    subtitle = "One subject, visits 10 Feb, 22 Feb, 5 Apr, 10 May (dashed). Grey: a site month with no visit."
+    x = NULL, y = NULL,
+    title = "1. One line per row; the box is the month in which it counts",
+    subtitle = paste0(
+      "One subject, visits ", visit_text,
+      " (dashed). Grey: a site month with no visit."
+    )
   ) +
   theme_minimal(base_size = 11) +
   theme(
-    panel.grid = element_blank(), legend.position = "bottom", axis.text.y = element_text(hjust = 0),
+    panel.grid = element_blank(), legend.position = "bottom",
+    axis.text.y = element_text(hjust = 0),
     strip.text = element_text(face = "bold", hjust = 0)
   )
 ```
@@ -176,44 +280,98 @@ row uses its own subject's visits, while the site's months run from the first to
 last visit month at the site.
 
 ```{r fig-running-total, fig.width = 10, fig.height = 5.6}
-frames <- c(Numerator = "Numerator: rows a, e, g", Denominator = "Denominator: all 8 rows")
-cum <- bind_rows(lapply(names(timelines), function(r) {
-  p <- filter(placed, rule == r, !is.na(to))
-  bind_rows(lapply(names(frames), function(f) {
-    keep <- if (f == "Numerator") num_rows else rows$row
-    timelines[[r]] %>%
-      transmute(rule = r, frame = frames[[f]], Month, NMonth, total = .data[[f]]) %>%
+frames <- c(
+  Numerator = paste("Numerator: rows", paste(numerator_rows, collapse = ", ")),
+  Denominator = paste("Denominator: all", nrow(denominator), "rows")
+)
+# One axis label per output month: month, "(no visit)" if so, NMonth.
+axis_months <- timelines$Interval %>%
+  transmute(
+    month_abbr = format(.data$Month, "%b"),
+    no_visit = .data$Month %in% no_visit_months,
+    label = paste0(
+      .data$month_abbr, if_else(.data$no_visit, " (no visit)", ""),
+      "\nNMonth ", .data$NMonth
+    )
+  )
+running_totals <- bind_rows(lapply(rules, function(known_at) {
+  counted <- filter(placed, .data$rule == known_at, !is.na(.data$count_date))
+  bind_rows(lapply(names(frames), function(frame_name) {
+    frame_rows <- if (frame_name == "Numerator") numerator_rows else rows$row
+    timelines[[known_at]] %>%
+      transmute(
+        rule = known_at, frame = frames[[frame_name]],
+        Month = .data$Month, NMonth = .data$NMonth,
+        total = .data[[frame_name]]
+      ) %>%
       mutate(
-        new = total - lag(total, default = 0),
-        which = sapply(Month, function(m) paste(sort(p$row[p$month == m & p$row %in% keep]), collapse = ", "))
+        added = .data$total - lag(.data$total, default = 0),
+        added_rows = vapply(.data$Month, function(month) {
+          counts_now <- counted$count_month == month &
+            counted$row %in% frame_rows
+          paste(sort(counted$row[counts_now]), collapse = ", ")
+        }, character(1))
       )
   }))
 })) %>%
   mutate(
-    rule = factor(rule, c("Interval", "Date")), frame = factor(frame, frames),
-    mon = factor(format(Month, "%b"), c("Feb", "Mar", "Apr", "May"))
+    rule = factor(.data$rule, rules),
+    frame = factor(.data$frame, frames),
+    month_axis = factor(format(.data$Month, "%b"), axis_months$month_abbr)
   )
 dropped <- placed %>%
-  filter(is.na(to)) %>%
-  group_by(rule) %>%
-  summarise(txt = paste0(paste(row, collapse = ", "), " under \"", rule[1], "\""), .groups = "drop")
-ggplot(cum, aes(mon)) +
-  annotate("rect", xmin = 1.5, xmax = 2.5, ymin = -Inf, ymax = Inf, fill = "grey90") +
-  geom_col(aes(y = new), width = 0.5, fill = "#0072B2", alpha = 0.3) +
+  filter(is.na(.data$count_date)) %>%
+  group_by(.data$rule) %>%
+  summarise(
+    text = paste0(
+      paste(.data$row, collapse = ", "), " under \"", .data$rule[1], "\""
+    ),
+    .groups = "drop"
+  )
+no_visit_x <- which(axis_months$no_visit)
+ggplot(running_totals, aes(month_axis)) +
+  annotate(
+    "rect",
+    xmin = no_visit_x - 0.5, xmax = no_visit_x + 0.5,
+    ymin = -Inf, ymax = Inf, fill = "grey90"
+  ) +
+  geom_col(aes(y = added), width = 0.5, fill = "#0072B2", alpha = 0.3) +
   geom_text(
-    aes(y = pmax(new / 2, 0.35), label = if_else(which == "", "+0", paste0("+", new, "\n(", which, ")"))),
+    aes(
+      y = pmax(added / 2, 0.35),
+      label = if_else(
+        added_rows == "", "+0", paste0("+", added, "\n(", added_rows, ")")
+      )
+    ),
     size = 3.1, colour = "grey25", lineheight = 0.9
   ) +
-  geom_step(aes(y = total, group = 1), direction = "mid", colour = "#0072B2", linewidth = 1) +
+  geom_step(
+    aes(y = total, group = 1),
+    direction = "mid", colour = "#0072B2", linewidth = 1
+  ) +
   geom_point(aes(y = total), colour = "#0072B2", size = 2.4) +
-  geom_text(aes(y = total, label = total), vjust = -0.9, colour = "#0072B2", fontface = "bold", size = 3.6) +
-  facet_grid(frame ~ rule, scales = "free_y", labeller = labeller(rule = rule_lab)) +
-  scale_x_discrete(labels = c("Feb\nNMonth 1", "Mar (no visit)\nNMonth 2", "Apr\nNMonth 3", "May\nNMonth 4")) +
-  scale_y_continuous(breaks = function(l) 0:floor(l[2]), expand = expansion(mult = c(0.02, 0.25))) +
+  geom_text(
+    aes(y = total, label = total),
+    vjust = -0.9, colour = "#0072B2", fontface = "bold", size = 3.6
+  ) +
+  facet_grid(
+    frame ~ rule,
+    scales = "free_y", labeller = labeller(rule = rule_labels)
+  ) +
+  scale_x_discrete(labels = axis_months$label) +
+  scale_y_continuous(
+    breaks = function(limits) 0:floor(limits[2]),
+    expand = expansion(mult = c(0.02, 0.25))
+  ) +
   labs(
-    x = NULL, y = NULL, title = "2. Rows that count in each month (bars), then the running total (line)",
+    x = NULL, y = NULL,
+    title = paste(
+      "2. Rows that count in each month (bars),",
+      "then the running total (line)"
+    ),
     subtitle = paste0(
-      "Same 8 rows as figure 1. Dropped: ", paste(dropped$txt, collapse = "; "),
+      "Same ", n_rows, " rows as figure 1. Dropped: ",
+      paste(dropped$text, collapse = "; "),
       ". The line is what Timeline() returns."
     )
   ) +
@@ -230,6 +388,9 @@ The running total adds each month's rows to those before it; a month with no vis
 ```{r output-table}
 knitr::kable(
   timelines$Interval,
-  caption = "3. Output of `Timeline()` with `strKnownAt = \"Interval\"` (the left column of figure 2)"
+  caption = paste(
+    "3. Output of `Timeline()` with `strKnownAt = \"Interval\"`",
+    "(the left column of figure 2)"
+  )
 )
 ```

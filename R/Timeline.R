@@ -371,8 +371,7 @@ Timeline <- function(
     arrange(.data$month, .by_group = TRUE) %>%
     mutate(
       n_month = row_number(),
-      month_index = as.integer(format(.data$month, "%Y")) * 12L +
-        as.integer(format(.data$month, "%m"))
+      month_index = to_month_index(.data$month)
     ) %>%
     ungroup()
 

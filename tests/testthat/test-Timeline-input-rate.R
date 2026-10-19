@@ -40,28 +40,29 @@ describe("Timeline() on clindata", {
       ...
     )
   }
+  # C3 and C4 are each run under "Date" and under "Interval".
+  timeline_c3 <- function(strKnownAt) {
+    timeline(
+      dropouts, dm, "comp_dt", "firstparticipantdate",
+      dfVisits = visits, strVisitDateCol = "visit_dt", strKnownAt = strKnownAt
+    )
+  }
+  timeline_c4 <- function(strKnownAt) {
+    timeline(
+      labs_grade_3_4, labs, "lb_dt", "lb_dt",
+      dfVisits = visits, strVisitDateCol = "visit_dt", strKnownAt = strKnownAt
+    )
+  }
   actual <- dplyr::bind_rows(
     C1 = timeline(ae, visits, "aest_dt", "visit_dt"),
     C2 = timeline(
       ae, dm, "aest_dt", "firstparticipantdate",
       dfVisits = visits, strVisitDateCol = "visit_dt"
     ),
-    C3 = timeline(
-      dropouts, dm, "comp_dt", "firstparticipantdate",
-      dfVisits = visits, strVisitDateCol = "visit_dt", strKnownAt = "Date"
-    ),
-    C4 = timeline(
-      labs_grade_3_4, labs, "lb_dt", "lb_dt",
-      dfVisits = visits, strVisitDateCol = "visit_dt", strKnownAt = "Date"
-    ),
-    C3_Interval = timeline(
-      dropouts, dm, "comp_dt", "firstparticipantdate",
-      dfVisits = visits, strVisitDateCol = "visit_dt"
-    ),
-    C4_Interval = timeline(
-      labs_grade_3_4, labs, "lb_dt", "lb_dt",
-      dfVisits = visits, strVisitDateCol = "visit_dt"
-    ),
+    C3 = timeline_c3("Date"),
+    C4 = timeline_c4("Date"),
+    C3_Interval = timeline_c3("Interval"),
+    C4_Interval = timeline_c4("Interval"),
     .id = "combo"
   )
 
@@ -127,6 +128,18 @@ describe("Timeline() on clindata", {
     })
   }
 
+  # Input_Rate() inputs of C3 and C4, for the "Date" and "Interval" checks.
+  c3_c4_combos <- list(
+    C3 = list(
+      num = dropouts, num_date = "comp_dt",
+      den = dm, den_date = "firstparticipantdate"
+    ),
+    C4 = list(
+      num = labs_grade_3_4, num_date = "lb_dt",
+      den = lab_counts, den_date = "lb_dt", den_col = "samples"
+    )
+  )
+
   compare <- function(expected) {
     actual %>%
       dplyr::filter(.data$combo %in% unique(expected$combo)) %>%
@@ -180,33 +193,21 @@ describe("Timeline() on clindata", {
   })
 
   it("equals Input_Rate on the rows known by each month end, under Date (C3, C4)", {
-    compared <- compare(expected_by_month(
-      list(
-        C3 = list(num = dropouts, num_date = "comp_dt", den = dm, den_date = "firstparticipantdate"),
-        C4 = list(
-          num = labs_grade_3_4, num_date = "lb_dt",
-          den = lab_counts, den_date = "lb_dt", den_col = "samples"
-        )
-      ),
-      strKnownAt = "Date"
-    ))
+    compared <- compare(expected_by_month(c3_c4_combos, strKnownAt = "Date"))
 
     expect_equal(nrow(compared), 2 * 20080)
     expect_equal(compared$Numerator, compared$Numerator_expected)
     expect_equal(compared$Denominator, compared$Denominator_expected)
   })
 
-  it("equals Input_Rate on the rows known by each month end, under Interval (C3_Interval, C4_Interval)", {
+  it(paste(
+    "equals Input_Rate on the rows known by each month end,",
+    "under Interval (C3_Interval, C4_Interval)"
+  ), {
     # Unlike in C1, C2 (every visit or patient row falls on a visit day), here
     # graded-lab denominator rows move to a later visit or are dropped.
     compared <- compare(expected_by_month(
-      list(
-        C3_Interval = list(num = dropouts, num_date = "comp_dt", den = dm, den_date = "firstparticipantdate"),
-        C4_Interval = list(
-          num = labs_grade_3_4, num_date = "lb_dt",
-          den = lab_counts, den_date = "lb_dt", den_col = "samples"
-        )
-      ),
+      stats::setNames(c3_c4_combos, c("C3_Interval", "C4_Interval")),
       strKnownAt = "Interval"
     ))
 
