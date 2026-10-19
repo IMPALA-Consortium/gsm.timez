@@ -61,8 +61,8 @@
 #'   }
 #'   Under both rules a row counts only in a month in which its subject has a
 #'   visit, so a month with no visit at the site repeats the previous value.
-#'   Every edge case, with figures on clindata:
-#'   `vignette("Timeline-edge-cases", package = "gsm.timez")`.
+#'   How both rules place rows, with figures on one toy subject:
+#'   `vignette("Timeline-intro", package = "gsm.timez")`.
 #'
 #' @return A tibble with site-level monthly aggregations containing:
 #'   \describe{

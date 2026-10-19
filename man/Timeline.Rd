@@ -93,8 +93,8 @@ says when the site knows, such as lab samples or study dropouts.}
 }
 Under both rules a row counts only in a month in which its subject has a
 visit, so a month with no visit at the site repeats the previous value.
-Every edge case, with figures on clindata:
-\code{vignette("Timeline-edge-cases", package = "gsm.timez")}.}
+How both rules place rows, with figures on one toy subject:
+\code{vignette("Timeline-intro", package = "gsm.timez")}.}
 }
 \value{
 A tibble with site-level monthly aggregations containing:
