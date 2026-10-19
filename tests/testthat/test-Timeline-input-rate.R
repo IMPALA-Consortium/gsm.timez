@@ -6,7 +6,7 @@
 #     month to the month of the last date in V.
 # Checked for every site-month on clindata: C1 (AEs / visits) and C2 (AEs /
 # patients) under "Interval"; C3 (dropouts / patients) and C4 (grade 3-4 labs /
-# graded labs) under "Date".
+# graded labs) under "Date" and under "Interval" (C3_Interval, C4_Interval).
 
 describe("Timeline() on clindata", {
   skip_if_not_installed("clindata")
@@ -22,6 +22,10 @@ describe("Timeline() on clindata", {
     dplyr::filter(.data$toxgrg_nsv %in% c("0", "1", "2", "3", "4")) %>%
     dplyr::select("subjid", "lb_dt", "toxgrg_nsv")
   labs_grade_3_4 <- dplyr::filter(labs, .data$toxgrg_nsv %in% c("3", "4"))
+  # One row per subject and lab date, with the number of graded samples:
+  # Sum over these counts equals Count over the 571,170 sample rows.
+  lab_counts <- labs %>%
+    dplyr::count(.data$subjid, .data$lb_dt, name = "samples")
 
   timeline <- function(dfNumerator, dfDenominator, strNumeratorDateCol,
                        strDenominatorDateCol, ...) {
@@ -50,8 +54,31 @@ describe("Timeline() on clindata", {
       labs_grade_3_4, labs, "lb_dt", "lb_dt",
       dfVisits = visits, strVisitDateCol = "visit_dt", strKnownAt = "Date"
     ),
+    C3_Interval = timeline(
+      dropouts, dm, "comp_dt", "firstparticipantdate",
+      dfVisits = visits, strVisitDateCol = "visit_dt"
+    ),
+    C4_Interval = timeline(
+      labs_grade_3_4, labs, "lb_dt", "lb_dt",
+      dfVisits = visits, strVisitDateCol = "visit_dt"
+    ),
     .id = "combo"
   )
+
+  # Every month on the clindata axis, and each subject's first and last visit
+  # on or before its month end. Made once for all Input_Rate comparisons.
+  months <- sort(unique(actual$Month))
+  windows <- purrr::map(months, function(month) {
+    month_end <- seq(month, by = "month", length.out = 2)[2] - 1
+    visits %>%
+      dplyr::filter(.data$visit_dt <= month_end) %>%
+      dplyr::group_by(.data$subjid) %>%
+      dplyr::summarise(
+        first_visit = min(.data$visit_dt),
+        last_visit = max(.data$visit_dt),
+        .groups = "drop"
+      )
+  })
 
   # Input_Rate() on the rows known at each month end, for every month on the
   # clindata axis. combos: name = list(num, num_date, den, den_date, den_col);
@@ -88,17 +115,7 @@ describe("Timeline() on clindata", {
         )
     }
 
-    months <- sort(unique(actual$Month))
-    purrr::map_dfr(months, function(month) {
-      month_end <- seq(month, by = "month", length.out = 2)[2] - 1
-      window <- visits %>%
-        dplyr::filter(.data$visit_dt <= month_end) %>%
-        dplyr::group_by(.data$subjid) %>%
-        dplyr::summarise(
-          first_visit = min(.data$visit_dt),
-          last_visit = max(.data$visit_dt),
-          .groups = "drop"
-        )
+    purrr::map2_dfr(months, windows, function(month, window) {
       purrr::map_dfr(combos, function(combo) {
         input_rate_by_site(
           known_at(combo$num, combo$num_date, window),
@@ -163,11 +180,6 @@ describe("Timeline() on clindata", {
   })
 
   it("equals Input_Rate on the rows known by each month end, under Date (C3, C4)", {
-    # One row per subject and lab date, with the number of graded samples:
-    # Sum over these counts equals Count over the 571,170 sample rows.
-    lab_counts <- labs %>%
-      dplyr::count(.data$subjid, .data$lb_dt, name = "samples")
-
     compared <- compare(expected_by_month(
       list(
         C3 = list(num = dropouts, num_date = "comp_dt", den = dm, den_date = "firstparticipantdate"),
@@ -177,6 +189,25 @@ describe("Timeline() on clindata", {
         )
       ),
       strKnownAt = "Date"
+    ))
+
+    expect_equal(nrow(compared), 2 * 20080)
+    expect_equal(compared$Numerator, compared$Numerator_expected)
+    expect_equal(compared$Denominator, compared$Denominator_expected)
+  })
+
+  it("equals Input_Rate on the rows known by each month end, under Interval (C3_Interval, C4_Interval)", {
+    # Unlike in C1, C2 (every visit or patient row falls on a visit day), here
+    # graded-lab denominator rows move to a later visit or are dropped.
+    compared <- compare(expected_by_month(
+      list(
+        C3_Interval = list(num = dropouts, num_date = "comp_dt", den = dm, den_date = "firstparticipantdate"),
+        C4_Interval = list(
+          num = labs_grade_3_4, num_date = "lb_dt",
+          den = lab_counts, den_date = "lb_dt", den_col = "samples"
+        )
+      ),
+      strKnownAt = "Interval"
     ))
 
     expect_equal(nrow(compared), 2 * 20080)
