@@ -15,6 +15,11 @@
   columns used by the corresponding `"Sum"` method, as in
   `gsm.core::Input_Rate()`. Previously they identified a per-frame subject ID
   column. The subject ID now comes from `strSubjectCol` in all frames.
+* The `Timeline()` output column `DenominatorMonth` is now `Month`, with the
+  same values in the same position. The months come from `dfVisits`, not from
+  the denominator, so the old name pointed to the wrong frame.
+  `Analyze_TimeZFunnel()` and `Flag()` pass `Month` through as they passed the
+  old column. Code that reads `DenominatorMonth` must read `Month`.
 
 ## New features
 

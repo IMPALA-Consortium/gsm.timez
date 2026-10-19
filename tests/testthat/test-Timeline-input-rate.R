@@ -88,7 +88,7 @@ describe("Timeline() on clindata", {
         )
     }
 
-    months <- sort(unique(actual$DenominatorMonth))
+    months <- sort(unique(actual$Month))
     purrr::map_dfr(months, function(month) {
       month_end <- seq(month, by = "month", length.out = 2)[2] - 1
       window <- visits %>%
@@ -106,7 +106,7 @@ describe("Timeline() on clindata", {
           combo$den_col
         )
       }, .id = "combo") %>%
-        dplyr::mutate(DenominatorMonth = month)
+        dplyr::mutate(Month = month)
     })
   }
 
@@ -115,7 +115,7 @@ describe("Timeline() on clindata", {
       dplyr::filter(.data$combo %in% unique(expected$combo)) %>%
       dplyr::left_join(
         expected,
-        by = c("combo", "GroupID", "DenominatorMonth"),
+        by = c("combo", "GroupID", "Month"),
         suffix = c("", "_expected")
       )
   }
@@ -127,23 +127,23 @@ describe("Timeline() on clindata", {
       dplyr::inner_join(dplyr::select(dm, subjid, invid), by = "subjid") %>%
       dplyr::group_by(GroupID = invid) %>%
       dplyr::summarise(
-        DenominatorMonth = list(seq(
+        Month = list(seq(
           trunc(min(visit_dt), "months"),
           trunc(max(visit_dt), "months"),
           by = "months"
         )),
         .groups = "drop"
       ) %>%
-      tidyr::unnest(DenominatorMonth) %>%
+      tidyr::unnest(Month) %>%
       dplyr::group_by(GroupID) %>%
       dplyr::mutate(NMonth = dplyr::row_number()) %>%
       dplyr::ungroup() %>%
-      dplyr::arrange(GroupID, DenominatorMonth)
+      dplyr::arrange(GroupID, Month)
 
     for (output in split(actual, actual$combo)) {
       actual_axis <- output %>%
-        dplyr::select(GroupID, DenominatorMonth, NMonth) %>%
-        dplyr::arrange(GroupID, DenominatorMonth)
+        dplyr::select(GroupID, Month, NMonth) %>%
+        dplyr::arrange(GroupID, Month)
       expect_equal(actual_axis, expected_axis)
     }
   })

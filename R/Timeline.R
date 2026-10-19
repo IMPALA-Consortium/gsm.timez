@@ -72,7 +72,9 @@
 #'       subjects at the site up to that month.}
 #'     \item{Denominator}{Total cumulative denominator contributions across all
 #'       subjects at the site up to that month.}
-#'     \item{DenominatorMonth}{The month (Date, truncated to first of month).}
+#'     \item{Month}{The calendar month (Date, the first day of the month).
+#'       The months come from \code{dfVisits}: one per calendar month from the
+#'       first to the last visit month at the site.}
 #'     \item{NMonth}{Sequential month number for the group (1, 2, 3, ...).}
 #'   }
 #'
@@ -358,19 +360,19 @@ Timeline <- function(
     transmute(
       group = .data$group,
       group_level = .data$group_level,
-      denominator_month = trunc(.data$date, "months")
+      month = trunc(.data$date, "months")
     ) %>%
     distinct() %>%
     group_by(.data$group, .data$group_level) %>%
-    tidyr::complete(denominator_month = seq(min(.data$denominator_month),
-      max(.data$denominator_month),
+    tidyr::complete(month = seq(min(.data$month),
+      max(.data$month),
       by = "months"
     )) %>%
-    arrange(.data$denominator_month, .by_group = TRUE) %>%
+    arrange(.data$month, .by_group = TRUE) %>%
     mutate(
       n_month = row_number(),
-      month_index = as.integer(format(.data$denominator_month, "%Y")) * 12L +
-        as.integer(format(.data$denominator_month, "%m"))
+      month_index = as.integer(format(.data$month, "%Y")) * 12L +
+        as.integer(format(.data$month, "%m"))
     ) %>%
     ungroup()
 
@@ -405,7 +407,7 @@ Timeline <- function(
       denominator_value = tidyr::replace_na(.data$denominator_value, 0)
     ) %>%
     group_by(.data$group, .data$group_level) %>%
-    arrange(.data$denominator_month, .by_group = TRUE) %>%
+    arrange(.data$month, .by_group = TRUE) %>%
     mutate(
       numerator = cumsum(.data$events),
       denominator = cumsum(.data$denominator_value)
@@ -413,7 +415,7 @@ Timeline <- function(
     ungroup() %>%
     select(
       "group", "group_level", "numerator", "denominator",
-      "denominator_month", "n_month"
+      "month", "n_month"
     ) %>%
     arrange(.data$group, .data$denominator) %>%
     rename(
@@ -421,7 +423,7 @@ Timeline <- function(
       GroupLevel = "group_level",
       Numerator = "numerator",
       Denominator = "denominator",
-      DenominatorMonth = "denominator_month",
+      Month = "month",
       NMonth = "n_month"
     )
 

@@ -105,7 +105,9 @@ A tibble with site-level monthly aggregations containing:
 subjects at the site up to that month.}
 \item{Denominator}{Total cumulative denominator contributions across all
 subjects at the site up to that month.}
-\item{DenominatorMonth}{The month (Date, truncated to first of month).}
+\item{Month}{The calendar month (Date, the first day of the month).
+The months come from \code{dfVisits}: one per calendar month from the
+first to the last visit month at the site.}
 \item{NMonth}{Sequential month number for the group (1, 2, 3, ...).}
 }
 }

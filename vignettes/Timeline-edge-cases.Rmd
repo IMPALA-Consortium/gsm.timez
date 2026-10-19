@@ -148,7 +148,7 @@ input_rate_by_month <- function(site, run) {
       strDenominatorCol = run$den_col
     ) %>%
       summarise(
-        DenominatorMonth = month,
+        Month = month,
         Numerator = sum(Numerator),
         Denominator = sum(Denominator)
       )
@@ -180,13 +180,13 @@ compare <- function(site, id) {
   if (is.null(compare_cache[[key]])) {
     compare_cache[[key]] <- timelines[[id]] %>%
       filter(GroupID == site) %>%
-      select(DenominatorMonth, Numerator, Denominator) %>%
+      select(Month, Numerator, Denominator) %>%
       full_join(
         input_rate_by_month(site, runs[[id]]),
-        by = "DenominatorMonth",
+        by = "Month",
         suffix = c("", "_expected")
       ) %>%
-      arrange(DenominatorMonth)
+      arrange(Month)
   }
   compare_cache[[key]]
 }
@@ -232,7 +232,7 @@ plot_site <- function(site, ids, from = NULL, to = NULL) {
     mutate(
       source = if_else(grepl("_expected", name), "oracle", "Timeline"),
       part = factor(sub("_expected", "", name), c("Numerator", "Denominator")),
-      at = end_of_month(DenominatorMonth)
+      at = end_of_month(Month)
     )
   # A row is dropped when it is not known at the site's last month end.
   final_window <- site_visits %>%
@@ -262,7 +262,7 @@ plot_site <- function(site, ids, from = NULL, to = NULL) {
     tibble(xmin = as.Date(character()), xmax = as.Date(character()))
   }
   if (!is.null(from) || !is.null(to)) {
-    values <- filter(values, in_view(DenominatorMonth))
+    values <- filter(values, in_view(Month))
     rugs <- filter(rugs, in_view(d))
   }
   short <- length(shown) <= 12
@@ -694,9 +694,9 @@ for (id in c("C1", "C2")) {
   x <- compare("0X011", id)
   stopifnot(x$Numerator == x$Numerator_expected, x$Denominator == x$Denominator_expected)
 }
-key <- c("GroupID", "DenominatorMonth")
-c1 <- arrange(timelines$C1, GroupID, DenominatorMonth)
-c2 <- arrange(timelines$C2, GroupID, DenominatorMonth)
+key <- c("GroupID", "Month")
+c1 <- arrange(timelines$C1, GroupID, Month)
+c2 <- arrange(timelines$C2, GroupID, Month)
 stopifnot(
   identical(c1[key], c2[key]),
   identical(c1$Numerator, c2$Numerator)

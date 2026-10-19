@@ -139,10 +139,10 @@ describe("Months", {
       dfVisits = visits,
       strVisitDateCol = "VisitDate"
     ) %>%
-      arrange(DenominatorMonth)
+      arrange(Month)
 
     expect_equal(
-      actual$DenominatorMonth,
+      actual$Month,
       as.Date(c("2022-01-01", "2022-02-01", "2022-03-01"))
     )
     expect_equal(actual$NMonth, 1:3)
@@ -167,7 +167,7 @@ describe("Months", {
       strNumeratorDateCol = "EventDate",
       strDenominatorDateCol = "VisitDate"
     ) %>%
-      arrange(DenominatorMonth) %>%
+      arrange(Month) %>%
       as.data.frame()
 
     expected <- data.frame(
@@ -175,7 +175,7 @@ describe("Months", {
       GroupLevel = rep("SiteID", 6),
       Numerator = c(0L, 0L, 0L, 0L, 1L, 1L),
       Denominator = c(1L, 2L, 2L, 2L, 3L, 4L),
-      DenominatorMonth = seq(as.Date("2022-01-01"), by = "month", length.out = 6),
+      Month = seq(as.Date("2022-01-01"), by = "month", length.out = 6),
       NMonth = 1:6
     )
 
@@ -205,7 +205,7 @@ describe('strKnownAt = "Interval"', {
       dfVisits = visits,
       strVisitDateCol = "VisitDate"
     ) %>%
-      arrange(DenominatorMonth)
+      arrange(Month)
   }
 
   it("counts a row before the subject's first visit month at the first visit", {
@@ -274,7 +274,7 @@ describe('strKnownAt = "Date"', {
       strVisitDateCol = "VisitDate",
       strKnownAt = "Date"
     ) %>%
-      arrange(DenominatorMonth)
+      arrange(Month)
   }
 
   it("drops a row in a month before the subject's first visit month", {
@@ -371,7 +371,7 @@ describe("Count and Sum", {
       strDenominatorDateCol = "VisitDate",
       strNumeratorMethod = "Count"
     ) %>%
-      dplyr::arrange(.data$GroupID, .data$DenominatorMonth)
+      dplyr::arrange(.data$GroupID, .data$Month)
 
     sum_output <- Timeline(
       dfSubjects = make_subjects(),
@@ -384,7 +384,7 @@ describe("Count and Sum", {
       strDenominatorDateCol = "VisitDate",
       strNumeratorMethod = "Sum"
     ) %>%
-      dplyr::arrange(.data$GroupID, .data$DenominatorMonth)
+      dplyr::arrange(.data$GroupID, .data$Month)
 
     expect_identical(sum_output, count_output)
 
@@ -411,7 +411,7 @@ describe("Count and Sum", {
       strDenominatorDateCol = "VisitDate",
       strDenominatorMethod = "Sum"
     ) %>%
-      dplyr::arrange(.data$GroupID, .data$DenominatorMonth)
+      dplyr::arrange(.data$GroupID, .data$Month)
 
     # Site A, Jan: S1 (2) + S2 (5) = 7; Feb: + S1 (3) = 10. Site B, Jan: S3 (7).
     expect_equal(output$Denominator, c(7, 10, 7))
@@ -440,7 +440,7 @@ describe("Output", {
       strNumeratorDateCol = "EventDate",
       strDenominatorDateCol = "VisitDate"
     ) %>%
-      arrange(GroupID, DenominatorMonth) %>%
+      arrange(GroupID, Month) %>%
       as.data.frame()
   }
 
@@ -458,7 +458,7 @@ describe("Output", {
       GroupLevel = rep("Site", 4),
       Numerator = c(2L, 3L, 1L, 4L),
       Denominator = c(3L, 4L, 3L, 4L),
-      DenominatorMonth = as.Date(c("2022-01-01", "2022-02-01", "2022-01-01", "2022-02-01")),
+      Month = as.Date(c("2022-01-01", "2022-02-01", "2022-01-01", "2022-02-01")),
       NMonth = c(1L, 2L, 1L, 2L)
     )
 

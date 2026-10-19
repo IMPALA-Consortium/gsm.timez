@@ -23,7 +23,7 @@ test_that("PredictBounds_TimeZFunnel returns correct column names", {
     GroupLevel = "Site",
     Numerator = c(10, 20, 15, 25),
     Denominator = c(100, 200, 150, 250),
-    DenominatorMonth = as.Date(c("2022-01-01", "2022-01-01", "2022-02-01", "2022-02-01")),
+    Month = as.Date(c("2022-01-01", "2022-01-01", "2022-02-01", "2022-02-01")),
     NMonth = c(1, 1, 2, 2)
   )
 
@@ -43,7 +43,7 @@ test_that("PredictBounds_TimeZFunnel includes 0 threshold for mean line", {
     GroupLevel = "Site",
     Numerator = c(10, 20),
     Denominator = c(100, 200),
-    DenominatorMonth = as.Date("2022-01-01"),
+    Month = as.Date("2022-01-01"),
     NMonth = 1
   )
 
@@ -64,7 +64,7 @@ test_that("PredictBounds_TimeZFunnel has multiple rows per NMonth per Threshold"
     GroupLevel = "Site",
     Numerator = c(10, 20, 15, 25, 20, 30),
     Denominator = c(100, 200, 150, 250, 200, 300),
-    DenominatorMonth = as.Date(c(
+    Month = as.Date(c(
       "2022-01-01", "2022-01-01",
       "2022-02-01", "2022-02-01",
       "2022-03-01", "2022-03-01"
@@ -119,7 +119,7 @@ test_that("PredictBounds_TimeZFunnel sets Metric to NA for sparse months", {
     GroupLevel = "Site",
     Numerator = rep(10, 19),
     Denominator = rep(100, 19),
-    DenominatorMonth = as.Date(c(
+    Month = as.Date(c(
       rep("2022-01-01", 6), rep("2022-02-01", 6),
       rep("2022-03-01", 6), "2022-04-01"
     )),
@@ -147,7 +147,7 @@ test_that("PredictBounds_TimeZFunnel nMinSiteFraction = 0 disables NA behaviour"
     GroupLevel = "Site",
     Numerator = rep(10, 16),
     Denominator = rep(100, 16),
-    DenominatorMonth = as.Date(c(
+    Month = as.Date(c(
       rep("2022-01-01", 5), rep("2022-02-01", 5),
       rep("2022-03-01", 5), "2022-04-01"
     )),
@@ -169,7 +169,7 @@ test_that("PredictBounds_TimeZFunnel output for single month matches direct gsm.
     GroupLevel = "Site",
     Numerator = c(10, 20, 15),
     Denominator = c(100, 200, 150),
-    DenominatorMonth = as.Date("2022-01-01"),
+    Month = as.Date("2022-01-01"),
     NMonth = 1
   )
 
