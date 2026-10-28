@@ -4,6 +4,12 @@
 
 ## Breaking changes
 
+* The `kri_TimeZFunnel` metric workflow now reports AEs per subject. The
+  denominator is the cumulative number of enrolled subjects at the site
+  (`Mapped_SUBJ`, each subject from its `firstparticipantdate`), and
+  `Mapped_VISIT` is the clock only (`dfVisits`). Previously the denominator
+  was the cumulative number of visits. The workflow thresholds are now the
+  gsm.kri default AE thresholds, `-2,-1,2,3` (previously `-1.5,-1,2,3`).
 * `Timeline()` now builds a contiguous calendar-month axis per site, from the
   site's first to its last exposure month. Months in which no subject at the
   site is active are kept, carrying the cumulative values forward. Previously

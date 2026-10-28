@@ -8,11 +8,11 @@ meta:
   Abbreviation: TIMEZF
   Metric: Cumulative AE Rate Over Time
   Numerator: Cumulative Adverse Events
-  Denominator: Cumulative Visits
+  Denominator: Cumulative Enrolled Subjects
   AnalysisType: cumulative rate
   Model: Funnel Z-Score
   Score: Z-Score
-  Threshold: "-1.5,-1,2,3"
+  Threshold: "-2,-1,2,3"
 
 spec:
   Mapped_SUBJ:
@@ -20,6 +20,8 @@ spec:
       type: character
     invid:
       type: character
+    firstparticipantdate:
+      type: Date
   Mapped_AE:
     subjid:
       type: character
@@ -42,11 +44,13 @@ steps:
     params:
       dfSubjects: Mapped_SUBJ
       dfNumerator: Mapped_AE
-      dfDenominator: Mapped_VISIT
+      dfDenominator: Mapped_SUBJ
       strGroupCol: invid
       strSubjectCol: subjid
       strNumeratorDateCol: aest_dt
-      strDenominatorDateCol: visit_dt
+      strDenominatorDateCol: firstparticipantdate
+      dfVisits: Mapped_VISIT
+      strVisitDateCol: visit_dt
 
   - output: Analysis_Analyzed
     name: gsm.timez::Analyze_TimeZFunnel
