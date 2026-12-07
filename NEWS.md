@@ -1,5 +1,3 @@
-# gsm.timez (development version)
-
 # gsm.timez 0.0.0.9000
 
 ## Breaking changes
