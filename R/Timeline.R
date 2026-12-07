@@ -84,18 +84,8 @@
 #'   visit_dt = as.Date(visit_dt, "%Y-%m-%d")
 #' )
 #'
-#' # Visits denominator: methods default to Count, and visits are the exposure clock.
-#' Timeline(
-#'   dfSubjects = clindata::rawplus_dm,
-#'   dfNumerator = clindata::rawplus_ae,
-#'   dfDenominator = visits,
-#'   strGroupCol = "invid",
-#'   strSubjectCol = "subjid",
-#'   strNumeratorDateCol = "aest_dt",
-#'   strDenominatorDateCol = "visit_dt"
-#' )
-#'
-#' # Patients denominator: one row per subject; visits remain the exposure clock.
+#' # AEs per subject: each enrolled subject counts in the denominator from its
+#' # first participant date; the visits are the clock only.
 #' Timeline(
 #'   dfSubjects = clindata::rawplus_dm,
 #'   dfNumerator = clindata::rawplus_ae,
@@ -104,7 +94,6 @@
 #'   strSubjectCol = "subjid",
 #'   strNumeratorDateCol = "aest_dt",
 #'   strDenominatorDateCol = "firstparticipantdate",
-#'   strDenominatorMethod = "Count",
 #'   dfVisits = visits,
 #'   strVisitDateCol = "visit_dt"
 #' )

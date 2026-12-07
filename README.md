@@ -48,6 +48,12 @@ pak::pak("IMPALA-Consortium/gsm.timez")
 
 ## Quick Start
 
+The example reports AEs per subject, as the `kri_TimeZFunnel` workflow
+does. The denominator is the cumulative number of enrolled subjects at
+the site, each subject from its first participant date. The visits are
+the clock only: they set each site’s months and the month in which each
+AE counts.
+
 ``` r
 library(gsm.timez)
 library(dplyr)
@@ -55,50 +61,27 @@ library(dplyr)
 # Prepare data
 dfSubjects <- clindata::rawplus_dm
 dfNumerator <- clindata::rawplus_ae
-dfDenominator <- clindata::rawplus_visdt %>%
+dfVisits <- clindata::rawplus_visdt %>%
   dplyr::mutate(visit_dt = as.Date(visit_dt, "%Y-%m-%d"))
 
 # Full pipeline: Timeline -> Funnel Score -> Flag -> Visualize
 gsm.timez::Timeline(
   dfSubjects            = dfSubjects,
   dfNumerator           = dfNumerator,
-  dfDenominator         = dfDenominator,
-  strGroupCol           = "invid",
-  strSubjectCol         = "subjid",
-  strNumeratorDateCol   = "aest_dt",
-  strDenominatorDateCol = "visit_dt"
-) %>%
-  gsm.timez::Analyze_TimeZFunnel() %>%
-  gsm.timez::Flag(vThreshold = c(-1.5, -1, 2, 3)) %>%
-  gsm.timez::Visualize_Heatmap(nSites = 30)
-```
-
-<img src="man/figures/README-quick-start-plot-1.png" alt="" width="100%" />
-
-### Patients denominator
-
-The denominator frame carries the meaning: many rows per subject
-represent a visits denominator, while one row per subject represents a
-patients denominator. The visits frame can still supply the exposure
-clock independently:
-
-``` r
-visits <- clindata::rawplus_visdt %>%
-  dplyr::mutate(visit_dt = as.Date(visit_dt, "%Y-%m-%d"))
-
-gsm.timez::Timeline(
-  dfSubjects            = clindata::rawplus_dm,
-  dfNumerator           = clindata::rawplus_ae,
-  dfDenominator         = clindata::rawplus_dm,
+  dfDenominator         = dfSubjects,
   strGroupCol           = "invid",
   strSubjectCol         = "subjid",
   strNumeratorDateCol   = "aest_dt",
   strDenominatorDateCol = "firstparticipantdate",
-  strDenominatorMethod  = "Count",
-  dfVisits              = visits,
+  dfVisits              = dfVisits,
   strVisitDateCol       = "visit_dt"
-)
+) %>%
+  gsm.timez::Analyze_TimeZFunnel() %>%
+  gsm.timez::Flag(vThreshold = c(-2, -1, 2, 3)) %>%
+  gsm.timez::Visualize_Heatmap(nSites = 30)
 ```
+
+<img src="man/figures/README-quick-start-plot-1.png" alt="" width="100%" />
 
 ## Quality Control
 
