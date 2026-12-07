@@ -14,7 +14,12 @@ Timeline(
   strNumeratorCol = NULL,
   strDenominatorCol = NULL,
   strNumeratorDateCol,
-  strDenominatorDateCol
+  strDenominatorDateCol,
+  strNumeratorMethod = c("Count", "Sum"),
+  strDenominatorMethod = c("Count", "Sum"),
+  dfVisits = NULL,
+  strVisitDateCol = NULL,
+  strKnownAt = c("Interval", "Date")
 )
 }
 \arguments{
@@ -22,11 +27,13 @@ Timeline(
 variables.}
 
 \item{dfNumerator}{A data frame containing event records (the numerator).
-This must contain a subject ID column and a date column.}
+This must contain a subject ID column and a date column. Rows are placed
+in time by \code{strKnownAt}.}
 
-\item{dfDenominator}{A data frame containing time point records (the
-denominator, e.g., visits). This must contain a subject ID column and a
-date column.}
+\item{dfDenominator}{A data frame containing the records reduced into the
+reported denominator. This must contain a subject ID column and a date
+column. Rows are placed in time by \code{strKnownAt}, with the same rule as
+\code{dfNumerator}.}
 
 \item{strGroupCol}{The name of the column in \code{dfSubjects} used for
 grouping subjects (e.g., "invid", "country").}
@@ -35,37 +42,100 @@ grouping subjects (e.g., "invid", "country").}
 grouping level, stored in the \code{GroupLevel} output column. If
 \code{NULL}, defaults to the value of \code{strGroupCol}.}
 
-\item{strSubjectCol}{The name of the unique subject ID column in
-\code{dfSubjects}.}
+\item{strSubjectCol}{The name of the unique subject ID column shared by
+\code{dfSubjects}, \code{dfNumerator}, \code{dfDenominator}, and
+\code{dfVisits}.}
 
-\item{strNumeratorCol}{The name of the subject ID column in
-\code{dfNumerator}. Defaults to the value of \code{strSubjectCol}.}
+\item{strNumeratorCol}{The name of the numeric value column in
+\code{dfNumerator}. Required when \code{strNumeratorMethod = "Sum"} and
+ignored when \code{strNumeratorMethod = "Count"}.}
 
-\item{strDenominatorCol}{The name of the subject ID column in
-\code{dfDenominator}. Defaults to the value of \code{strSubjectCol}.}
+\item{strDenominatorCol}{The name of the numeric value column in
+\code{dfDenominator}. Required when \code{strDenominatorMethod = "Sum"}
+and ignored when \code{strDenominatorMethod = "Count"}.}
 
 \item{strNumeratorDateCol}{The name of the date column in \code{dfNumerator}
 (must be of class "Date", "POSIXct", or "POSIXlt").}
 
 \item{strDenominatorDateCol}{The name of the date column in
 \code{dfDenominator} (must be of class "Date", "POSIXct", or "POSIXlt").}
+
+\item{strNumeratorMethod}{How numerator rows contribute: \code{"Count"}
+contributes 1 per row and \code{"Sum"} contributes values from
+\code{strNumeratorCol}. Defaults to \code{"Count"}.}
+
+\item{strDenominatorMethod}{How denominator rows contribute: \code{"Count"}
+contributes 1 per row and \code{"Sum"} contributes values from
+\code{strDenominatorCol}. Defaults to \code{"Count"}.}
+
+\item{dfVisits}{A data frame with the dates on which the site collects data
+for each subject (normally visits). They set each site's months, from the
+first to the last visit month at the site, and, through \code{strKnownAt}, the
+month in which each numerator and denominator row counts. If \code{NULL},
+defaults to \code{dfDenominator}.}
+
+\item{strVisitDateCol}{The name of the date column in \code{dfVisits}. When
+\code{dfVisits} is \code{NULL}, defaults to \code{strDenominatorDateCol}.}
+
+\item{strKnownAt}{When a numerator or denominator row becomes known to the
+site. One rule applies to both frames:
+\describe{
+\item{\code{"Interval"} (default)}{At the subject's next \code{dfVisits} date on
+or after the row's date; a row on a visit day counts at that visit. A
+row before the subject's first visit counts at the first visit. A row
+after the subject's last visit is dropped. Fits rows that the site
+learns about at visits, such as adverse events by onset date.}
+\item{\code{"Date"}}{In the row's own month if the subject has a visit in
+that month, otherwise in the subject's next month with a visit. A row
+in a month before the subject's first visit month, or after the
+subject's last visit month, is dropped. Fits rows whose date already
+says when the site knows, such as lab samples or study dropouts.}
+}
+Under both rules a row counts only in a month in which its subject has a
+visit, so a month with no visit at the site repeats the previous value.
+How both rules place rows, with figures on one toy subject:
+\code{vignette("Timeline-intro", package = "gsm.timez")}.}
 }
 \value{
 A tibble with site-level monthly aggregations containing:
 \describe{
 \item{GroupID}{The site/group identifier from \code{strGroupCol}.}
 \item{GroupLevel}{The grouping level name.}
-\item{Numerator}{Total cumulative numerator events (e.g., AEs) across
-all subjects at the site up to that month.}
-\item{Denominator}{Total cumulative visits across all subjects at the
-site up to that month.}
-\item{DenominatorMonth}{The month (Date, truncated to first of month).}
+\item{Numerator}{Total cumulative numerator contributions across all
+subjects at the site up to that month.}
+\item{Denominator}{Total cumulative denominator contributions across all
+subjects at the site up to that month.}
+\item{Month}{The calendar month (Date, the first day of the month).
+The months come from \code{dfVisits}: one per calendar month from the
+first to the last visit month at the site.}
 \item{NMonth}{Sequential month number for the group (1, 2, 3, ...).}
 }
 }
 \description{
-This function generates a site-level (group-level) timeline by joining
-numerator events (e.g., adverse events, required reports) to the corresponding
-denominator periods (e.g., visits, time points). It calculates cumulative
-metrics aggregated at the site/group level by month.
+This function generates a site-level (group-level) timeline of cumulative
+numerator and denominator values by month. The value at a month is what the
+site knew by the end of that month: \code{strKnownAt} sets when each numerator
+and denominator row becomes known, from each subject's \code{dfVisits} dates.
+}
+\examples{
+\dontshow{if (requireNamespace("clindata", quietly = TRUE)) withAutoprint(\{ # examplesIf}
+visits <- dplyr::mutate(
+  clindata::rawplus_visdt,
+  visit_dt = as.Date(visit_dt, "\%Y-\%m-\%d")
+)
+
+# AEs per subject: each enrolled subject counts in the denominator from its
+# first participant date; the visits set only the time axis.
+Timeline(
+  dfSubjects = clindata::rawplus_dm,
+  dfNumerator = clindata::rawplus_ae,
+  dfDenominator = clindata::rawplus_dm,
+  strGroupCol = "invid",
+  strSubjectCol = "subjid",
+  strNumeratorDateCol = "aest_dt",
+  strDenominatorDateCol = "firstparticipantdate",
+  dfVisits = visits,
+  strVisitDateCol = "visit_dt"
+)
+\dontshow{\}) # examplesIf}
 }

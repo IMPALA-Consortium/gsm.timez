@@ -37,12 +37,18 @@ The examples use `clindata` sample data. Install it from GitHub
 explore the input datasets (`rawplus_dm`, `rawplus_ae`, `rawplus_visdt`) and
 understand the expected column structure.
 
+The examples report AEs per subject, as the `kri_TimeZFunnel` workflow does.
+The denominator is the cumulative number of enrolled subjects at the site, each
+subject from its first participant date (`firstparticipantdate` in
+`rawplus_dm`). The visits set only the time axis: each site's months and the
+month in which each AE counts.
+
 ```{r data-prep}
 dfSubjects <- clindata::rawplus_dm
 
 dfNumerator <- clindata::rawplus_ae
 
-dfDenominator <- clindata::rawplus_visdt %>%
+dfVisits <- clindata::rawplus_visdt %>%
   dplyr::mutate(visit_dt = as.Date(visit_dt, "%Y-%m-%d"))
 ```
 
@@ -54,14 +60,16 @@ The full analysis chain from raw data to visualization:
 gsm.timez::Timeline(
   dfSubjects            = dfSubjects,
   dfNumerator           = dfNumerator,
-  dfDenominator         = dfDenominator,
+  dfDenominator         = dfSubjects,
   strGroupCol           = "invid",
   strSubjectCol         = "subjid",
   strNumeratorDateCol   = "aest_dt",
-  strDenominatorDateCol = "visit_dt"
+  strDenominatorDateCol = "firstparticipantdate",
+  dfVisits              = dfVisits,
+  strVisitDateCol       = "visit_dt"
 ) %>%
   gsm.timez::Analyze_TimeZFunnel() %>%
-  gsm.timez::Flag(vThreshold = c(-1.5, -1, 2, 3)) %>%
+  gsm.timez::Flag(vThreshold = c(-2, -1, 2, 3)) %>%
   gsm.timez::Visualize_Heatmap(nSites = 10)
 ```
 
@@ -78,11 +86,13 @@ sequential months, producing one row per site-month combination:
 dfTimeline <- gsm.timez::Timeline(
   dfSubjects            = dfSubjects,
   dfNumerator           = dfNumerator,
-  dfDenominator         = dfDenominator,
+  dfDenominator         = dfSubjects,
   strGroupCol           = "invid",
   strSubjectCol         = "subjid",
   strNumeratorDateCol   = "aest_dt",
-  strDenominatorDateCol = "visit_dt"
+  strDenominatorDateCol = "firstparticipantdate",
+  dfVisits              = dfVisits,
+  strVisitDateCol       = "visit_dt"
 )
 
 knitr::kable(head(dfTimeline))
@@ -103,7 +113,7 @@ dfTimeZScore <- gsm.timez::Analyze_TimeZFunnel(dfTimeline)
 thresholds:
 
 ```{r flag}
-dfFlagged <- gsm.timez::Flag(dfTimeZScore, vThreshold = c(-1.5, -1, 2, 3))
+dfFlagged <- gsm.timez::Flag(dfTimeZScore, vThreshold = c(-2, -1, 2, 3))
 ```
 
 ### Visualize_Heatmap
@@ -129,7 +139,7 @@ Metric values against their Denominator. The bounds are computed by
 `gsm.core::Analyze_NormalApprox_PredictBounds()` at each month:
 
 ```{r visualize-funnel, fig.width=8, fig.height=5}
-dfBounds <- gsm.timez::PredictBounds_TimeZFunnel(dfTimeZScore, vThreshold = c(-1.5, -1, 2, 3))
+dfBounds <- gsm.timez::PredictBounds_TimeZFunnel(dfTimeZScore, vThreshold = c(-2, -1, 2, 3))
 gsm.timez::Visualize_Funnel(dfFlagged, dfBounds = dfBounds)
 ```
 

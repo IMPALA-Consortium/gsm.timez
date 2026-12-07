@@ -19,7 +19,7 @@ test_that("Analyze_TimeZFunnel requires gsm.core package", {
     GroupLevel = "Site",
     Numerator = c(10, 20),
     Denominator = c(100, 200),
-    DenominatorMonth = as.Date("2022-01-01"),
+    Month = as.Date("2022-01-01"),
     NMonth = 1
   )
 
@@ -35,7 +35,7 @@ test_that("Analyze_TimeZFunnel returns correct column names", {
     GroupLevel = "Site",
     Numerator = c(10, 20, 15),
     Denominator = c(100, 200, 150),
-    DenominatorMonth = as.Date("2022-01-01"),
+    Month = as.Date("2022-01-01"),
     NMonth = 1
   )
 
@@ -58,7 +58,7 @@ test_that("Analyze_TimeZFunnel calculates Metric correctly", {
     GroupLevel = "Site",
     Numerator = c(10, 20),
     Denominator = c(100, 200),
-    DenominatorMonth = as.Date("2022-01-01"),
+    Month = as.Date("2022-01-01"),
     NMonth = 1
   )
 
@@ -78,7 +78,7 @@ test_that("Analyze_TimeZFunnel works with multiple months", {
     GroupLevel = "Site",
     Numerator = c(10, 20, 15, 25),
     Denominator = c(100, 200, 150, 250),
-    DenominatorMonth = as.Date(c("2022-01-01", "2022-01-01", "2022-02-01", "2022-02-01")),
+    Month = as.Date(c("2022-01-01", "2022-01-01", "2022-02-01", "2022-02-01")),
     NMonth = c(1, 1, 2, 2)
   )
 
@@ -145,12 +145,12 @@ test_that("Analyze_TimeZFunnel preserves extra columns from input", {
     GroupLevel = "Site",
     Numerator = c(10, 20),
     Denominator = c(100, 200),
-    DenominatorMonth = as.Date("2022-01-01"),
+    Month = as.Date("2022-01-01"),
     NMonth = 1
   )
 
   result <- Analyze_TimeZFunnel(dfTimeline)
 
-  expect_true("DenominatorMonth" %in% names(result))
-  expect_equal(result$DenominatorMonth, dfTimeline$DenominatorMonth)
+  expect_true("Month" %in% names(result))
+  expect_equal(result$Month, dfTimeline$Month)
 })

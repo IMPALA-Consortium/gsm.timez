@@ -48,6 +48,12 @@ pak::pak("IMPALA-Consortium/gsm.timez")
 
 ## Quick Start
 
+The example reports AEs per subject, as the `kri_TimeZFunnel` workflow
+does. The denominator is the cumulative number of enrolled subjects at
+the site, each subject from its first participant date. The visits set
+only the time axis: each site’s months and the month in which each AE
+counts.
+
 ``` r
 library(gsm.timez)
 library(dplyr)
@@ -55,21 +61,23 @@ library(dplyr)
 # Prepare data
 dfSubjects <- clindata::rawplus_dm
 dfNumerator <- clindata::rawplus_ae
-dfDenominator <- clindata::rawplus_visdt %>%
+dfVisits <- clindata::rawplus_visdt %>%
   dplyr::mutate(visit_dt = as.Date(visit_dt, "%Y-%m-%d"))
 
 # Full pipeline: Timeline -> Funnel Score -> Flag -> Visualize
 gsm.timez::Timeline(
   dfSubjects            = dfSubjects,
   dfNumerator           = dfNumerator,
-  dfDenominator         = dfDenominator,
+  dfDenominator         = dfSubjects,
   strGroupCol           = "invid",
   strSubjectCol         = "subjid",
   strNumeratorDateCol   = "aest_dt",
-  strDenominatorDateCol = "visit_dt"
+  strDenominatorDateCol = "firstparticipantdate",
+  dfVisits              = dfVisits,
+  strVisitDateCol       = "visit_dt"
 ) %>%
   gsm.timez::Analyze_TimeZFunnel() %>%
-  gsm.timez::Flag(vThreshold = c(-1.5, -1, 2, 3)) %>%
+  gsm.timez::Flag(vThreshold = c(-2, -1, 2, 3)) %>%
   gsm.timez::Visualize_Heatmap(nSites = 30)
 ```
 

@@ -11,3 +11,4 @@
 ^\.cursor$
 ^\.claude$
 ^CLAUDE\.md$
+^\.scratch$

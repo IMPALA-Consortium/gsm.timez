@@ -15,7 +15,7 @@ make_analyzed <- function(group_ids, nmonths, numerator = 10, denominator = 100)
     GroupLevel = "Site",
     Numerator = rep(numerator, n),
     Denominator = rep(denominator, n),
-    DenominatorMonth = as.Date("2022-01-01") + (nmonths - 1) * 31,
+    Month = as.Date("2022-01-01") + (nmonths - 1) * 31,
     NMonth = nmonths
   )
   Analyze_TimeZFunnel(dfTimeline)
@@ -49,7 +49,7 @@ test_that("Flag sets Flag = NA for sparse months", {
     GroupLevel = "Site",
     Numerator = rep(10, 19),
     Denominator = rep(100, 19),
-    DenominatorMonth = as.Date(c(
+    Month = as.Date(c(
       rep("2022-01-01", 6), rep("2022-02-01", 6),
       rep("2022-03-01", 6), "2022-04-01"
     )),
@@ -75,7 +75,7 @@ test_that("Flag nMinSiteFraction = 0 disables NA masking", {
     GroupLevel = "Site",
     Numerator = rep(10, 16),
     Denominator = rep(100, 16),
-    DenominatorMonth = as.Date(c(
+    Month = as.Date(c(
       rep("2022-01-01", 5), rep("2022-02-01", 5),
       rep("2022-03-01", 5), "2022-04-01"
     )),
