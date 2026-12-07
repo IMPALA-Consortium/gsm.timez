@@ -5,9 +5,10 @@
 * The `kri_TimeZFunnel` metric workflow now reports AEs per subject. The
   denominator is the cumulative number of enrolled subjects at the site
   (`Mapped_SUBJ`, each subject from its `firstparticipantdate`), and
-  `Mapped_VISIT` is the clock only (`dfVisits`). Previously the denominator
-  was the cumulative number of visits. The workflow thresholds are now the
-  gsm.kri default AE thresholds, `-2,-1,2,3` (previously `-1.5,-1,2,3`).
+  `Mapped_VISIT` (`dfVisits`) sets only the time axis. Previously the
+  denominator was the cumulative number of visits. The workflow thresholds
+  are now the gsm.kri default AE thresholds, `-2,-1,2,3` (previously
+  `-1.5,-1,2,3`).
 * `Timeline()` now builds a contiguous calendar-month axis per site, from the
   site's first to its last exposure month. Months in which no subject at the
   site is active are kept, carrying the cumulative values forward. Previously
@@ -29,8 +30,8 @@
 
 * `Timeline()` gains `strNumeratorMethod` and `strDenominatorMethod`, with
   Input_Rate-style `"Count"` and `"Sum"` reductions. Both default to `"Count"`.
-* `Timeline()` gains `dfVisits` and `strVisitDateCol`, decoupling the exposure
-  clock from the reported denominator. They default to `dfDenominator` and
+* `Timeline()` gains `dfVisits` and `strVisitDateCol`, decoupling the time
+  axis from the reported denominator. They default to `dfDenominator` and
   `strDenominatorDateCol`, respectively. `dfVisits` sets each site's months
   and, through `strKnownAt`, when each numerator and denominator row counts.
 * `Timeline()` gains `strKnownAt = c("Interval", "Date")`, one rule that
@@ -46,7 +47,7 @@
   day.
 * A one-row-per-subject denominator frame with
   `strDenominatorMethod = "Count"` now supports a patients denominator while a
-  separate visits frame supplies the exposure clock.
+  separate visits frame sets the time axis.
 * `Timeline()` now stops with an error when `dfNumerator` or `dfDenominator`
   has rows but none of its subjects is in `dfSubjects`, or none is in
   `dfVisits`. Previously a numerator with no matching subject (for example, a

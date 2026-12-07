@@ -2,7 +2,7 @@
 #
 # - Gives the same flags as the scripted calls: AEs per subject, with each
 #   subject in the denominator from its first participant date, the visits as
-#   the clock only, and the gsm.kri default AE thresholds (-2, -1, 2, 3)
+#   the time axis only, and the gsm.kri default AE thresholds (-2, -1, 2, 3)
 
 test_that("kri_TimeZFunnel gives the flags of the scripted per-subject calls", {
   skip_if_not_installed("clindata")

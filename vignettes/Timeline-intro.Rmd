@@ -30,7 +30,7 @@ library(gsm.timez)
 # One subject at one site.
 subjects <- data.frame(subjid = "S1", site = "A")
 
-# The clock: the visits set the site's months (Feb to May; no visit in March).
+# Time axis: the visits set the site's months (Feb to May; no visit in March).
 visits <- data.frame(
   subjid = "S1",
   visit_dt = as.Date(c(

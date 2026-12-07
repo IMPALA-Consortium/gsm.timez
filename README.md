@@ -50,9 +50,9 @@ pak::pak("IMPALA-Consortium/gsm.timez")
 
 The example reports AEs per subject, as the `kri_TimeZFunnel` workflow
 does. The denominator is the cumulative number of enrolled subjects at
-the site, each subject from its first participant date. The visits are
-the clock only: they set each site’s months and the month in which each
-AE counts.
+the site, each subject from its first participant date. The visits set
+only the time axis: each site’s months and the month in which each AE
+counts.
 
 ``` r
 library(gsm.timez)

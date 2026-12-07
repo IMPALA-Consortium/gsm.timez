@@ -85,7 +85,7 @@
 #' )
 #'
 #' # AEs per subject: each enrolled subject counts in the denominator from its
-#' # first participant date; the visits are the clock only.
+#' # first participant date; the visits set only the time axis.
 #' Timeline(
 #'   dfSubjects = clindata::rawplus_dm,
 #'   dfNumerator = clindata::rawplus_ae,
